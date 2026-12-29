@@ -1,0 +1,48 @@
+name: scrape-catalog
+
+on:
+  push:
+    paths:
+      - "scrape/**"
+      - ".github/workflows/scrape.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Crawl official + free sources
+        run: python scrape/build_catalog.py
+
+      - name: Commit catalogue
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Another chat may push while we crawl: reset the index to origin/main and stage
+          # only data/, so the fresh catalogue lands on top of whatever else arrived.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --mixed origin/main
+            git add data/
+            if git diff --cached --quiet; then echo "catalogue unchanged"; exit 0; fi
+            git commit -m "catalog: refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push && exit 0
+            sleep 3
+          done
+          echo "catalogue push failed after 3 attempts"; exit 1

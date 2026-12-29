@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Official Dredd XXX</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Roboto+Condensed:wght@300;400;700&family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Age gate (official site opens on this) -->
+  <div id="ageGate" class="age-gate">
+    <div class="age-card">
+      <img src="assets/logo.png" alt="Dredd XXX" class="age-logo">
+      <h2>You must be 18 or older to enter this site.</h2>
+      <p>Please enter your date of birth.</p>
+      <div class="age-fields">
+        <select id="ageMonth" aria-label="Month"><option value="">Month</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select>
+        <select id="ageDay" aria-label="Day"><option value="">Day</option></select>
+        <select id="ageYear" aria-label="Year"><option value="">Year</option></select>
+      </div>
+      <label class="age-remember"><input type="checkbox" id="ageRemember" checked> Remember me</label>
+      <button id="ageSubmit" class="btn-orange" type="button">Submit</button>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <a class="logo" href="#/"><img src="assets/logo.png" alt="Dredd XXX"></a>
+    <nav class="site-nav">
+      <a href="#/">Home</a>
+      <a href="#/categories">Categories</a>
+      <a href="#/join">Login</a>
+      <a href="#/join" class="join-btn">JOIN NOW</a>
+    </nav>
+  </header>
+
+  <main id="app">
+    <div class="loading">Loading Dredd…</div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-cols">
+      <div class="footer-logo"><a href="#/"><img src="assets/logo.png" alt="Dredd XXX"></a></div>
+      <div>
+        <ul class="footer-nav">
+          <li><a href="#/" class="active">Home</a></li>
+          <li><a href="#/categories">Categories</a></li>
+          <li><a href="#/join">Join Now</a></li>
+          <li><a href="#/scenes">Members</a></li>
+          <li><a href="#/official">Support</a></li>
+        </ul>
+      </div>
+      <div>
+        <ul class="footer-legal">
+          <li><a href="#/join">18 U.S.C. 2257 Legal</a></li>
+          <li><a href="#/join">Terms &amp; Conditions</a></li>
+          <li><a href="#/join">Content Removal Policy</a></li>
+          <li><a href="#/join">Complaints / Take Down Request</a></li>
+          <li><a href="#/join">Privacy Policy</a></li>
+          <li><a href="#/join">Press</a></li>
+        </ul>
+      </div>
+      <div class="footer-social">
+        <a class="social-tile" href="https://x.com/DreddXXX" target="_blank" rel="noopener" aria-label="X">𝕏</a>
+        <a class="social-tile" href="https://instagram.com/officialdredd/" target="_blank" rel="noopener" aria-label="Instagram">◎</a>
+      </div>
+    </div>
+    <div class="footer-promo">
+      <a class="btn-orange" href="https://shopdocjohnson.com" target="_blank" rel="noopener">GET THE OFFICIAL DREDD DILDO!</a>
+      <a class="btn-orange" href="https://official-dredd-merch.printify.me" target="_blank" rel="noopener">SHOP OFFICIAL DREDD MERCH!</a>
+    </div>
+    <div class="footer-bottom">
+      <span>All content ©2025 OfficialDreddXXX.com</span> · <a class="wylde" href="https://wyldesites.com" target="_blank" rel="noopener">Website by Wyldesites</a>
+    </div>
+  </footer>
+
+  <script src="js/app.js" defer></script>
+</body>
+</html>

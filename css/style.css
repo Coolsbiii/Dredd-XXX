@@ -1,0 +1,187 @@
+/* Official Dredd XXX clone — white/black/#F63000, Anton + Roboto Condensed */
+:root{
+  --accent:#f63000;
+  --ink:#000;
+  --body:#333;
+  --nav:#030303;
+  --white:#fff;
+  --scrim:rgba(27,22,28,.95);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:var(--body);font-family:Roboto,"Helvetica Neue",Arial,sans-serif;font-size:20px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font-family:inherit;cursor:pointer}
+
+/* age gate */
+.age-gate{position:fixed;inset:0;background:#fff;z-index:300;display:flex;align-items:center;justify-content:center;padding:20px}
+.age-gate.hidden{display:none}
+.age-card{max-width:480px;width:100%;text-align:center;border:2px solid #000;padding:28px 22px 30px}
+.age-logo{height:70px;width:auto;margin:0 auto 14px}
+.age-card h2{font-family:Anton,sans-serif;font-weight:400;font-size:30px;line-height:1.15;color:#000;margin:0 0 6px;text-transform:uppercase}
+.age-card p{margin:0 0 14px;color:#333;font-size:16px}
+.age-fields{display:flex;gap:8px;justify-content:center;margin-bottom:12px}
+.age-fields select{flex:1;min-width:0;height:42px;border:1px solid #000;border-radius:0;background:#fff;font-size:15px;padding:0 6px}
+.age-remember{display:inline-flex;align-items:center;gap:6px;font-size:14px;margin-bottom:14px;color:#333}
+.age-card .btn-orange{display:inline-block;font-size:26px;padding:14px 26px}
+
+/* buttons */
+.btn-orange{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;border:1px solid #fff;border-radius:0;font-family:Anton,sans-serif;font-weight:400;font-size:40px;line-height:1;text-transform:uppercase;padding:25px 30px;text-align:center}
+.btn-orange:hover{filter:brightness(1.08)}
+.btn-orange.dark-border{border-color:#000}
+
+/* header */
+.site-header{position:sticky;top:0;z-index:100;background:#fff;height:80px;display:flex;align-items:center;padding:0}
+.site-header .logo{flex:0 0 auto;height:80px}
+.site-header .logo img{height:80px;width:auto}
+.site-nav{margin-left:auto;display:flex;align-items:center;height:100%}
+.site-nav a{font-family:"Roboto Condensed",sans-serif;font-size:22px;font-weight:400;color:var(--nav);padding:13px 20px;line-height:1}
+.site-nav a:hover{color:var(--accent)}
+.site-nav .join-btn{background:#000;color:#fff;border:1px solid #000;font-family:Anton,sans-serif;font-size:40px;line-height:1;text-transform:uppercase;padding:25px 30px;margin-right:8px;height:auto}
+.site-nav .join-btn:hover{color:#fff;background:#111}
+@media (max-width:900px){
+  .site-header{height:auto;flex-wrap:wrap;padding:0 8px}
+  .site-header .logo,.site-header .logo img{height:54px}
+  .site-nav{width:100%;justify-content:space-between;height:auto;border-top:1px solid #eee}
+  .site-nav a{font-size:16px;padding:10px 8px}
+  .site-nav .join-btn{font-size:20px;padding:10px 12px;margin:4px 4px 4px 0}
+}
+
+/* page shell */
+.page{min-height:40vh}
+.loading{padding:80px 20px;text-align:center;font-family:"Roboto Condensed",sans-serif;font-size:22px;color:#666}
+
+/* hero */
+.hero{position:relative;background:#000;aspect-ratio:16/9;max-height:720px;overflow:hidden}
+.hero video,.hero .hero-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-logo{position:absolute;right:10px;bottom:10px;width:267px;height:auto;z-index:2}
+@media (max-width:700px){.hero-logo{width:140px}}
+
+/* white band with big centred H1 (Latest Dredd Video / welcome) */
+.band-white{background:#fff;text-align:center;padding:26px 16px 30px}
+.band-white h1,.band-white h2.h1{font-family:Anton,sans-serif;font-weight:500;font-size:60px;line-height:1.05;color:#000;margin:0 0 10px}
+.band-white .welcome{font-family:"Roboto Condensed",sans-serif;font-size:22px;font-weight:300;color:#333;max-width:1100px;margin:0 auto}
+@media (max-width:700px){.band-white h1,.band-white h2.h1{font-size:34px}.band-white .welcome{font-size:17px}}
+
+/* latest video (black) */
+.latest{background:#000;color:#fff;padding:34px 16px 54px;text-align:center}
+.latest .still{width:min(100%,860px);aspect-ratio:3/2;object-fit:cover;margin:0 auto 18px}
+.latest h1{font-family:"Roboto Condensed",sans-serif;font-size:50px;font-weight:700;color:var(--accent);line-height:1.1;margin:0 0 10px;letter-spacing:-1px}
+.latest p{font-size:20px;color:#fff;max-width:860px;margin:0 auto 14px}
+.latest a.trailer{color:var(--accent);text-decoration:underline;font-size:22px}
+@media (max-width:700px){.latest h1{font-size:30px}}
+
+/* upcoming (black band) */
+.upcoming{background:#000;padding:0 16px 44px;text-align:center}
+.upcoming h2{font-family:Anton,sans-serif;font-weight:400;font-size:56px;line-height:1;color:#fff;text-shadow:rgb(255,0,0) 3px 3px 12px;margin:0;padding:30px 0 20px;text-transform:none}
+.upcoming .up-card{max-width:640px;margin:0 auto}
+.upcoming .up-card img{width:100%;aspect-ratio:3/2;object-fit:cover}
+.upcoming .up-title{font-family:"Roboto Condensed",sans-serif;font-weight:700;font-size:34px;color:var(--accent);margin-top:12px}
+.upcoming .up-date{font-family:"Roboto Condensed",sans-serif;font-size:20px;color:#fff;margin-top:4px}
+@media (max-width:700px){.upcoming h2{font-size:34px}}
+
+/* section heading bar (black, 106px) */
+.section-bar{background:#000;min-height:106px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 20px}
+.section-bar h2{font-family:Anton,sans-serif;font-weight:400;font-size:56px;line-height:1;color:#fff;text-shadow:rgb(255,0,0) 3px 3px 12px;margin:0}
+.section-bar .btn-orange{font-size:32px;padding:18px 22px;flex:0 0 auto}
+@media (max-width:700px){.section-bar h2{font-size:30px}.section-bar{padding:12px}.section-bar .btn-orange{font-size:18px;padding:10px 12px}}
+
+/* listings */
+.listing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px;max-width:1280px;margin:0 auto;padding:0 0 10px}
+@media (max-width:760px){.listing{grid-template-columns:1fr;gap:22px}}
+.card{display:block;background:#fff;min-width:0}
+.card .thumb{position:relative;aspect-ratio:3/2;overflow:hidden;background:#111}
+.card .thumb img{width:100%;height:100%;object-fit:cover}
+.card .chip{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.78);color:#fff;font-family:"Roboto Condensed",sans-serif;font-size:15px;padding:2px 7px;border-radius:3px}
+.card .body{padding:10px 12px 6px}
+.card h3{font-family:"Roboto Condensed",sans-serif;font-size:40px;font-weight:700;letter-spacing:-1.5px;line-height:1.05;color:var(--accent);margin:10px 0 2px}
+.card .date{font-family:"Roboto Condensed",sans-serif;font-size:16px;color:#777}
+.card .excerpt{font-size:20px;color:var(--ink);margin:6px 0 8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card .trailer{font-family:"Roboto Condensed",sans-serif;font-size:20px;color:var(--accent);text-decoration:underline}
+.card:hover h3{filter:brightness(.9)}
+@media (max-width:700px){.card h3{font-size:28px}.card .excerpt{font-size:17px}}
+
+/* CTA band */
+.cta-band{position:relative;background:#000 center/cover no-repeat;min-height:380px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:60px 20px;overflow:hidden}
+.cta-band:before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.58)}
+.cta-band h3,.cta-band h2{position:relative;font-family:Anton,sans-serif;font-weight:400;font-size:80px;line-height:1.05;color:#fff;text-shadow:rgba(0,0,0,.77) 8px 6px 20px;margin:0 0 22px;text-transform:uppercase}
+.cta-band .btn-orange{position:relative}
+@media (max-width:760px){.cta-band h3,.cta-band h2{font-size:36px}.cta-band .btn-orange{font-size:22px;padding:14px 16px}}
+
+/* featured pornstars */
+.porn-row{display:flex;gap:12px;overflow-x:auto;padding:14px 16px 26px;background:#fff;scrollbar-width:thin}
+.porn-tile{flex:0 0 230px;display:block}
+.porn-tile .pic{aspect-ratio:2/3;overflow:hidden;background:#111}
+.porn-tile .pic img{width:100%;height:100%;object-fit:cover}
+.porn-tile .nm{font-family:"Roboto Condensed",sans-serif;font-size:22px;font-weight:700;color:#000;margin-top:8px;text-transform:uppercase;line-height:1.1}
+.porn-tile .ct{font-family:"Roboto Condensed",sans-serif;font-size:15px;color:#777}
+@media (max-width:700px){.porn-tile{flex:0 0 150px}}
+
+/* generic page heading */
+.page-head{text-align:center;padding:26px 16px 18px}
+.page-head h1{font-family:Anton,sans-serif;font-weight:400;font-size:80px;line-height:1.05;color:#000;margin:0 0 6px;text-transform:uppercase}
+.page-head .sub{font-family:"Roboto Condensed",sans-serif;font-size:22px;color:#333}
+@media (max-width:700px){.page-head h1{font-size:40px}}
+
+/* archive pagination */
+.pagination{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:26px 16px 40px}
+.pagination a,.pagination span{font-family:"Roboto Condensed",sans-serif;font-size:20px;padding:8px 14px;border:1px solid #000;color:#000}
+.pagination .current{background:#000;color:#fff}
+.pagination a:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* categories */
+.cat-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1280px;margin:0 auto;padding:8px 16px 40px}
+@media (max-width:900px){.cat-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cat-tile{position:relative;display:block;aspect-ratio:324/431;background:#111;overflow:hidden}
+.cat-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cat-tile .badge{position:absolute;top:10px;right:10px;width:45px;height:45px;border-radius:5%;background:var(--accent);color:#fff;font-family:"Roboto Condensed",sans-serif;font-weight:700;font-size:24px;display:flex;align-items:center;justify-content:center}
+.cat-tile .label{position:absolute;left:0;right:0;bottom:0;background:var(--scrim);color:#fff;text-align:center;padding:14px 8px 16px;font-family:"Roboto Condensed",sans-serif;font-size:24px;text-transform:uppercase;line-height:1.1}
+.cat-tile .label:after{content:"";display:block;width:46px;height:3px;background:var(--accent);margin:8px auto 0}
+
+/* scene page */
+.scene{max-width:1280px;margin:0 auto;padding:26px 16px 10px}
+.scene h1{font-family:Anton,sans-serif;font-weight:400;font-size:62px;line-height:1.04;color:#000;margin:0 0 10px}
+.scene .meta{font-family:"Roboto Condensed",sans-serif;font-size:16px;color:var(--accent);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.scene .meta a{color:var(--accent)}
+.scene .meta a:hover{text-decoration:underline}
+.scene .desc{font-size:20px;color:var(--body);max-width:1000px;margin:14px 0 18px}
+.scene .player{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+.scene .player iframe,.scene .player video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.scene .under{font-family:"Roboto Condensed",sans-serif;font-size:22px;color:#333;text-transform:uppercase;text-align:center;padding:20px 0 8px}
+.scene .durline{font-family:"Roboto Condensed",sans-serif;font-size:18px;color:#666;text-align:center;padding-bottom:4px}
+@media (max-width:700px){.scene h1{font-size:34px}}
+
+/* join page */
+.join-wrap{max-width:900px;margin:0 auto;padding:10px 16px 46px;text-align:center}
+.join-wrap .lead{font-family:"Roboto Condensed",sans-serif;font-size:24px;color:#333;margin:0 0 26px}
+.join-wrap .btn-orange{display:flex;width:100%;max-width:640px;margin:0 auto 16px}
+.join-wrap .fine{font-family:"Roboto Condensed",sans-serif;font-size:18px;color:#666;margin-top:10px}
+
+/* official catalogue list */
+.off-list{max-width:1280px;margin:0 auto;padding:8px 16px 40px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.off-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.off-item .thumb{aspect-ratio:3/2;overflow:hidden;background:#111}
+.off-item .thumb img{width:100%;height:100%;object-fit:cover}
+.off-item .t{font-family:"Roboto Condensed",sans-serif;font-weight:700;font-size:22px;color:var(--accent);margin-top:6px}
+.off-item .d{font-family:"Roboto Condensed",sans-serif;font-size:14px;color:#777}
+
+/* footer */
+.site-footer{background:#fff;padding-top:20px}
+.footer-cols{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:320px 1fr 1fr auto;gap:20px;padding:20px}
+.footer-logo img{width:100%;max-width:320px;height:auto}
+.footer-cols ul{list-style:none;margin:0;padding:0;text-align:center}
+.footer-cols li a{font-family:"Roboto Condensed",sans-serif;font-size:26px;color:#000;line-height:46px}
+.footer-nav a.active{color:var(--accent);text-decoration:underline}
+.footer-cols li a:hover{color:var(--accent)}
+.footer-social{display:flex;gap:10px;justify-content:center;align-items:flex-start}
+.social-tile{width:40px;height:40px;background:#000;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:20px}
+.footer-promo{background:#000;display:flex;justify-content:center;gap:8px;padding:20px 12px;flex-wrap:wrap}
+.footer-promo .btn-orange{font-size:32px;padding:20px 24px}
+.footer-bottom{text-align:center;padding:16px 12px 22px;font-size:15px;color:#000}
+.footer-bottom .wylde{color:#cc3366}
+@media (max-width:900px){
+  .footer-cols{grid-template-columns:1fr 1fr;gap:10px}
+  .footer-logo{grid-column:1 / -1}
+  .footer-cols li a{font-size:19px;line-height:34px}
+  .footer-promo .btn-orange{font-size:20px;padding:12px 14px}
+}

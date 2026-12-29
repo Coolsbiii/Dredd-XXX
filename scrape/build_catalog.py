@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""Build the Official Dredd XXX catalogue.
+
+Pulls the official site's own WordPress catalogue (officialdreddxxx.com: 172 scenes with
+Dredd's blurbs, dates, categories, pornstars and posters) and marries it to the free
+full-length copies of Dredd's scenes on the mirrors that carry them (fullporner's DREDD
+tag, porntrex's Dredd model page). Every playable record is a complete scene (>= 20 min);
+nothing shorter ships.
+
+Output: data/site.json
+"""
+
+import concurrent.futures
+import datetime
+import html
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DATA = os.path.join(ROOT, "data")
+
+SITE = "https://officialdreddxxx.com"
+# Complete scene floor: anything shorter than this is a clip/trailer and never ships.
+MIN_FULL_SEC = 20 * 60
+# Bounded crawls.
+MAX_OFFICIAL_PAGES = 4
+MAX_FULLPORNER_PAGES = 20
+MAX_PORNTRex_PAGES = 6
+
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+HEADERS = {
+    "User-Agent": UA,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+# Words that never help identify a performer when matching titles to mirrors.
+GENERIC = {
+    "pov", "anal", "porn", "scene", "video", "xxx", "dredd", "and", "the", "a", "an",
+    "with", "her", "his", "big", "butt", "ass", "tits", "boobs", "orgy", "threesome",
+    "compilation", "full", "hd", "4k", "part", "upcoming", "new", "official",
+}
+
+# Free-mirror scenes without an official blurb still need categories: keyword map over
+# the official category vocabulary.
+CATEGORY_WORDS = {
+    "anal": ["anal", "assfuck", "ass fuck", "ass to mouth", "atm"],
+    "anal-cream-pie": ["creampie", "cream pie", "cum inside", "creampied"],
+    "ball-sucking": ["ball sucking", "balls", "sucking balls", "licking balls"],
+    "big-boobs": ["big tits", "big boobs", "busty", "huge tits", "big boob"],
+    "big-butt": ["big ass", "big butt", "pawg", "bubble butt", "thick ass", "big booty"],
+    "deep-throat": ["deep throat", "deepthroat", "deep-throated", "throat"],
+    "gaping": ["gaping", "gape", "gaped"],
+    "natural-body": ["natural", "no implants"],
+    "nice-body": ["nice body", "slim", "petite", "athletic"],
+    "oral-swallow": ["swallow", "cum swallow", "oral", "blowjob"],
+    "pov-blowjob": ["pov blowjob", "pov", "blowjob"],
+    "puffy-pussy": ["puffy pussy"],
+    "red-hair": ["redhead", "red hair", "ginger"],
+    "red-head": ["redhead", "red hair"],
+    "rimming": ["rimming", "rimjob", "eat ass", "ass eating"],
+    "small-girl": ["petite", "small", "tiny"],
+    "interracial": ["interracial", "bbc", "big black cock", "black cock"],
+    "milf": ["milf", "mature", "mom"],
+    "teen": ["teen", "college"],
+    "brunette": ["brunette"],
+    "blonde": ["blonde", "blond"],
+    "latina": ["latina", "latin"],
+    "asian": ["asian"],
+    "ebony": ["ebony", "black girl", "black babe"],
+    "squirt": ["squirt"],
+    "facial": ["facial", "cum on face", "cumshot"],
+    "hardcore": ["hardcore"],
+    "onlyfans": ["onlyfans"],
+    "bbw": ["bbw", "chubby", "curvy"],
+    "feet": ["feet", "footjob"],
+}
+# Map the homepage-official slugs onto the keyword slugs above so both share names.
+SLUG_ALIASES = {
+    "anal-cream-pie": ["creampie"],
+    "big-boobs": ["big tits", "big boobs"],
+    "big-butt": ["big ass", "big butt"],
+    "oral-swallow": ["oral", "swallow"],
+    "pov-blowjob": ["pov", "blowjob"],
+    "red-hair": ["redhead"],
+    "red-head": ["redhead"],
+    "small-girl": ["petite"],
+}
+
+REPORT = []
+
+
+def report(line):
+    REPORT.append(line)
+
+
+def http_get(url, timeout=30, tries=3):
+    """GET a page with retries; returns text ("" on final failure)."""
+    last = None
+    for attempt in range(tries):
+        req = urllib.request.Request(url, headers=HEADERS)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                charset = r.headers.get_content_charset() or "utf-8"
+                return raw.decode(charset, errors="ignore")
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as e:
+            last = e
+            time.sleep(1.5 * (attempt + 1))
+    print(f"  ! GET failed {url}: {last}", flush=True)
+    return ""
+
+
+def clean_text(s):
+    out = html.unescape(s or "")
+    for _ in range(2):
+        un = html.unescape(out)
+        if un == out:
+            break
+        out = un
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def strip_tags(s):
+    s = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", s or "", flags=re.S | re.I)
+    s = re.sub(r"<[^>]+>", " ", s)
+    return clean_text(s)
+
+
+def parse_duration(text):
+    """HH:MM:SS / MM:SS / H:MM:SS -> seconds (0 when unparseable)."""
+    if not text:
+        return 0
+    m = re.search(r"(\d+):(\d{1,2})(?::(\d{1,2}))?", text)
+    if not m:
+        return 0
+    a, b, c = m.groups()
+    if c is not None:
+        return int(a) * 3600 + int(b) * 60 + int(c)
+    return int(a) * 60 + int(b)
+
+
+def slug_tokens(title):
+    t = clean_text(title).lower()
+    t = re.sub(r"[^a-z0-9]+", " ", t)
+    return {w for w in t.split() if len(w) > 1 and w not in GENERIC}
+
+
+# --------------------------------------------------------------------------- official site
+
+def fetch_taxonomy(tax):
+    """id -> {name, slug, count} for a WP taxonomy."""
+    out = {}
+    for page in range(1, 6):
+        url = f"{SITE}/wp-json/wp/v2/{tax}?per_page=100&page={page}&_fields=id,name,slug,count"
+        body = http_get(url)
+        if not body:
+            break
+        try:
+            arr = json.loads(body)
+        except ValueError:
+            break
+        if not isinstance(arr, list) or not arr:
+            break
+        for t in arr:
+            out[t.get("id")] = {
+                "name": clean_text(t.get("name", "")),
+                "slug": t.get("slug", ""),
+                "count": int(t.get("count") or 0),
+            }
+        if len(arr) < 100:
+            break
+    print(f"taxonomy {tax}: {len(out)} terms", flush=True)
+    return out
+
+
+def fetch_official_scenes(categories, pornstars):
+    """All official scenes from the WP REST API, with Dredd's blurb, poster and terms."""
+    scenes = []
+    for page in range(1, MAX_OFFICIAL_PAGES + 1):
+        url = (
+            f"{SITE}/wp-json/wp/v2/scene?per_page=100&page={page}"
+            "&_fields=id,slug,date,link,title,content,pornstar,scene-category,yoast_head_json"
+        )
+        body = http_get(url)
+        if not body:
+            break
+        try:
+            arr = json.loads(body)
+        except ValueError:
+            break
+        if not isinstance(arr, list) or not arr:
+            break
+        for p in arr:
+            content = (p.get("content") or {}).get("rendered", "")
+            # Blurb = first paragraph before the player embed.
+            pre = content.split("kgvid_wrapper")[0]
+            m = re.search(r"<p>(.*?)</p>", pre, re.S)
+            blurb = strip_tags(m.group(1)) if m else ""
+            blurb = blurb.replace("BECOME A MEMBER AND WATCH THE ENTIRE SCENE!", "").strip()
+            og = ((p.get("yoast_head_json") or {}).get("og_image") or [])
+            thumb = og[0].get("url", "") if og else ""
+            tm = re.search(r'https://[^"\s]+\.mp4', content)
+            cats = [(categories.get(i) or {}) for i in (p.get("scene-category") or [])]
+            stars = [(pornstars.get(i) or {}) for i in (p.get("pornstar") or [])]
+            scenes.append({
+                "officialId": str(p.get("id", "")),
+                "slug": p.get("slug", ""),
+                "title": clean_text((p.get("title") or {}).get("rendered", "")),
+                "date": (p.get("date") or "")[:10],
+                "link": p.get("link", ""),
+                "blurb": blurb,
+                "thumb": thumb,
+                "trailer": tm.group(0) if tm else "",
+                "categories": [c for c in cats if c.get("name")],
+                "pornstars": [s for s in stars if s.get("name")],
+                "upcoming": any((c.get("slug") == "upcoming") for c in cats),
+            })
+        print(f"official scenes page {page}: {len(arr)} (total {len(scenes)})", flush=True)
+        report(f"official scenes page {page}: {len(arr)}")
+        if len(arr) < 100:
+            break
+    return scenes
+
+
+def fetch_home_assets():
+    """Hero slider videos and CTA band backgrounds from the official homepage HTML."""
+    body = http_get(SITE + "/")
+    out = {"hero": [], "cta": []}
+    if not body:
+        return out
+    vids = re.findall(r'https://officialdreddxxx\.com/wp-content/uploads/[^"\'\s<>]+\.(?:mp4|webm)', body)
+    seen = set()
+    for v in vids:
+        if v not in seen and "trailer" not in v.lower():
+            seen.add(v)
+            out["hero"].append(v)
+    imgs = re.findall(r'https://officialdreddxxx\.com/wp-content/uploads/[^"\'\s<>]+\.(?:jpg|jpeg|png|webp)', body)
+    for i in imgs:
+        low = i.lower()
+        if ("cta" in low or "gaping" in low) and i not in out["cta"]:
+            out["cta"].append(i)
+    out["hero"] = out["hero"][:5]
+    out["cta"] = out["cta"][:2]
+    print(f"home assets: hero {len(out['hero'])}, cta {len(out['cta'])}", flush=True)
+    return out
+
+
+# --------------------------------------------------------------------------- free mirrors
+
+def parse_fullporner_listing(body):
+    items = []
+    for block in body.split('<div class="video-card">')[1:]:
+        b = block[:4000]
+        m_link = re.search(r'href="/watch/([0-9a-f]+)"', b)
+        if not m_link:
+            continue
+        m_img = re.search(r'data-src="([^"]+)"', b)
+        m_title = re.search(r'class="video-title">\s*<a[^>]*>([^<]+)</a>', b) or re.search(r'<img[^>]*alt="([^"]*)"', b)
+        m_dur = re.search(r'<div class="time">([^<]+)</div>', b)
+        view = b.split('class="video-view">', 1)[1] if 'class="video-view">' in b else ""
+        divs = re.findall(r'<div[^>]*>([^<]*)</div>', view)
+        tag = clean_text(divs[0]) if divs else ""
+        models = clean_text(divs[1]) if len(divs) > 1 else ""
+        items.append({
+            "id": m_link.group(1),
+            "url": f"https://fullporner.com/watch/{m_link.group(1)}",
+            "title": clean_text(m_title.group(1)) if m_title else "",
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": m_img.group(1) if m_img else "",
+            "tag": tag,
+            "models": [clean_text(x) for x in models.split(",") if clean_text(x)],
+        })
+    return items
+
+
+def fullporner_player(watch_id):
+    body = http_get(f"https://fullporner.com/watch/{watch_id}", timeout=25, tries=2)
+    if not body:
+        return ""
+    m = re.search(r'fullporner\.com/player/([0-9a-f]+)/(\d+)', body)
+    if not m:
+        return ""
+    return f"https://fullporner.com/player/{m.group(1)}/{m.group(2)}"
+
+
+def fetch_fullporner_dredd():
+    listed = []
+    seen = set()
+    for page in range(1, MAX_FULLPORNER_PAGES + 1):
+        url = "https://fullporner.com/search?q=dredd" + (f"&p={page}" if page > 1 else "")
+        body = http_get(url)
+        if not body:
+            break
+        items = parse_fullporner_listing(body)
+        # Keep only DREDD-tagged uploads (the tag is the studio; search also returns noise).
+        items = [it for it in items if "dredd" in (it.get("tag", "") + " " + " ".join(it.get("models", [])) + " " + it["title"]).lower()]
+        fresh = [it for it in items if it["id"] not in seen]
+        for it in fresh:
+            seen.add(it["id"])
+            listed.append(it)
+        print(f"fullporner dredd page {page}: {len(items)} items ({len(fresh)} new, total {len(listed)})", flush=True)
+        report(f"fullporner dredd page {page}: {len(items)} items, {len(fresh)} new")
+        if not items or not fresh:
+            break
+    keep = [it for it in listed if it["dur"] >= MIN_FULL_SEC]
+    players = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        futs = {ex.submit(fullporner_player, it["id"]): it["id"] for it in keep}
+        for fut in concurrent.futures.as_completed(futs):
+            wid = futs[fut]
+            try:
+                players[wid] = fut.result()
+            except Exception as e:
+                print(f"  ! fullporner player {wid}: {e}", flush=True)
+    out = []
+    for it in keep:
+        p = players.get(it["id"], "")
+        if not p:
+            continue
+        it["source"] = "fullporner"
+        it["play"] = {"kind": "iframe", "url": p, "page": it["url"]}
+        out.append(it)
+    print(f"fullporner dredd: {len(out)} playable of {len(listed)} listed", flush=True)
+    return out
+
+
+def parse_porntrex_listing(body):
+    items = []
+    for block in body.split('<div class="video-preview-screen video-item')[1:]:
+        b = block[:8000]
+        m_id = re.search(r'data-item-id="(\d+)"', b)
+        m_href = re.search(r'href="(https://www\.porntrex\.com/video/[^"]+)"', b)
+        m_alt = re.search(r'<img[^>]*alt="([^"]*)"', b)
+        m_thumb = re.search(r'data-src="([^"]+)"', b)
+        m_dur = re.search(r'class="durations"[^>]*>(?:<i[^>]*></i>)?\s*([^<]+)<', b)
+        if not (m_id and m_href):
+            continue
+        thumb = m_thumb.group(1) if m_thumb else ""
+        if thumb.startswith("//"):
+            thumb = "https:" + thumb
+        items.append({
+            "id": m_id.group(1),
+            "url": m_href.group(1),
+            "title": clean_text(m_alt.group(1)) if m_alt else "",
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": thumb,
+            "models": ["Dredd"],
+            "tag": "DREDD",
+        })
+    return items
+
+
+def fetch_porntrex_dredd():
+    out = []
+    seen = set()
+    for page in range(1, MAX_PORNTRex_PAGES + 1):
+        url = "https://www.porntrex.com/models/dredd/" + (f"{page}/" if page > 1 else "")
+        body = http_get(url)
+        if not body:
+            break
+        items = parse_porntrex_listing(body)
+        fresh = [it for it in items if it["id"] not in seen and it["dur"] >= MIN_FULL_SEC]
+        for it in fresh:
+            seen.add(it["id"])
+            it["source"] = "porntrex"
+            it["play"] = {"kind": "iframe", "url": f"https://www.porntrex.com/embed/{it['id']}", "page": it["url"]}
+            out.append(it)
+        print(f"porntrex dredd page {page}: {len(items)} items ({len(fresh)} kept, total {len(out)})", flush=True)
+        report(f"porntrex dredd page {page}: {len(items)} items, {len(fresh)} kept")
+        if not items or not fresh:
+            break
+    return out
+
+
+# --------------------------------------------------------------------------- matching
+
+def performer_groups(title):
+    """Performer name token groups from an official scene title ("A and B" / "A & B")."""
+    parts = re.split(r"\s*(?:&|,|\+|\band\b)\s*", title or "", flags=re.I)
+    groups = []
+    for p in parts:
+        toks = [w for w in re.findall(r"[a-z0-9]+", p.lower()) if w not in GENERIC and len(w) > 1]
+        if toks:
+            groups.append(toks)
+    return groups
+
+
+def free_haystack(scene):
+    return " " + " ".join(slug_tokens(scene["title"] + " " + " ".join(scene.get("models", [])))) + " "
+
+
+def match_official(official, free):
+    """Greedy match of official scenes to free full-length copies by performer name."""
+    used = set()
+    matched = 0
+    # Most specific official titles first (multi-performer scenes need the right copy).
+    order = sorted(range(len(official)), key=lambda i: -sum(len(g) for g in performer_groups(official[i]["title"])))
+    for idx in order:
+        o = official[idx]
+        if o.get("upcoming"):
+            continue
+        groups = performer_groups(o["title"])
+        if not groups:
+            continue
+        best, best_score = None, (0, 0)
+        for j, f in enumerate(free):
+            if j in used:
+                continue
+            hay = free_haystack(f)
+            hit_groups = 0
+            hit_tokens = 0
+            for g in groups:
+                if all((" " + w + " ") in hay for w in g):
+                    hit_groups += 1
+                    hit_tokens += len(g)
+            if hit_groups == 0:
+                continue
+            # Prefer a copy that covers every performer, then more name tokens, then longer.
+            score = (hit_groups, hit_tokens)
+            if score > best_score or (score == best_score and best is not None and f["dur"] > free[best]["dur"]):
+                best, best_score = j, score
+        if best is None:
+            continue
+        used.add(best)
+        f = free[best]
+        f["official"] = o
+        matched += 1
+    print(f"matched official scenes: {matched}/{len(official)}", flush=True)
+    report(f"matched official scenes: {matched}/{len(official)}")
+    return matched
+
+
+def keyword_categories(title, official_cat_names):
+    """Keyword categories for scenes that have no official taxonomy terms."""
+    t = " " + title.lower() + " "
+    out = []
+    for slug, words in CATEGORY_WORDS.items():
+        if any(w in t for w in words):
+            out.append(slug)
+    return out
+
+
+# --------------------------------------------------------------------------- main
+
+def main():
+    os.makedirs(DATA, exist_ok=True)
+    print("== official taxonomies ==", flush=True)
+    categories = fetch_taxonomy("scene-category")
+    pornstars_tax = fetch_taxonomy("pornstar")
+
+    print("== official scenes ==", flush=True)
+    official = fetch_official_scenes(categories, pornstars_tax)
+    print(f"official scenes: {len(official)}", flush=True)
+
+    print("== official home assets ==", flush=True)
+    home_assets = fetch_home_assets()
+
+    print("== free: fullporner DREDD ==", flush=True)
+    try:
+        free = fetch_fullporner_dredd()
+    except Exception as e:
+        print(f"  ! fullporner failed: {e}", flush=True)
+        free = []
+    print("== free: porntrex Dredd ==", flush=True)
+    try:
+        free += fetch_porntrex_dredd()
+    except Exception as e:
+        print(f"  ! porntrex failed: {e}", flush=True)
+
+    # Dedupe free copies by sorted title tokens, keeping the longer / iframe copy.
+    by_key = {}
+    for f in free:
+        key = " ".join(sorted(slug_tokens(f["title"]))) or f["id"]
+        cur = by_key.get(key)
+        if cur is None or f["dur"] > cur["dur"]:
+            by_key[key] = f
+    free = list(by_key.values())
+    print(f"free full-length candidates: {len(free)}", flush=True)
+
+    matched = match_official(official, free)
+
+    # Official taxonomy name -> slug lookup so both sources share category slugs.
+    official_names = {}
+    for cid, c in categories.items():
+        official_names[(c["slug"] or c["name"].lower().replace(" ", "-"))] = c
+        official_names[c["name"].lower()] = c
+
+    scenes = []
+    seen_keys = set()
+    for f in free:
+        o = f.get("official")
+        if o:
+            cats = [{"name": c["name"], "slug": c["slug"]} for c in o["categories"]]
+            stars = [{"name": s["name"], "slug": s["slug"]} for s in o["pornstars"]]
+            title = o["title"]
+            slug = o["slug"]
+            date = o["date"]
+            blurb = o["blurb"]
+            thumb = o["thumb"] or f.get("thumb", "")
+            official_id = o["officialId"]
+            official_link = o["link"]
+        else:
+            cats = []
+            for slug in keyword_categories(f["title"], official_names):
+                info = official_names.get(slug) or {"slug": slug, "name": slug.replace("-", " ").title()}
+                cats.append({"name": info["name"], "slug": info["slug"]})
+            stars = [{"name": m, "slug": m.lower().replace(" ", "-")} for m in f.get("models", []) if m.lower() != "dredd"]
+            title = f["title"]
+            slug = "-".join(sorted(slug_tokens(title))[:4]) or f["id"]
+            date = ""
+            blurb = ""
+            thumb = f.get("thumb", "")
+            official_id = ""
+            official_link = ""
+        key = " ".join(sorted(slug_tokens(title)))
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        scenes.append({
+            "id": official_id or f["id"],
+            "slug": slug,
+            "title": title,
+            "official": bool(o),
+            "date": date,
+            "blurb": blurb,
+            "thumb": thumb,
+            "dur": f["dur"],
+            "categories": cats,
+            "pornstars": stars,
+            "play": f["play"],
+            "officialUrl": official_link,
+            "source": f["source"],
+        })
+
+    # Order: official releases by date (newest first), then the rest by runtime.
+    offs = [s for s in scenes if s["official"]]
+    offs.sort(key=lambda s: (s["date"] or ""), reverse=True)
+    rest = [s for s in scenes if not s["official"]]
+    rest.sort(key=lambda s: -s["dur"])
+    scenes = offs + rest
+    for i, s in enumerate(scenes):
+        s["n"] = i + 1
+
+    # Category and pornstar indexes.
+    cat_counts = {}
+    star_counts = {}
+    for s in scenes:
+        for c in s["categories"]:
+            cat_counts[c["slug"]] = cat_counts.get(c["slug"], 0) + 1
+        for p in s["pornstars"]:
+            star_counts[p["slug"]] = star_counts.get(p["slug"], 0) + 1
+    cat_index = [
+        {"slug": c["slug"], "name": c["name"], "count": n,
+         "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == c["slug"] for x in s["categories"])), "")}
+        for c in categories.values() for n in [cat_counts.get(c["slug"], 0)]
+    ]
+    cat_index = [c for c in cat_index if c["count"] > 0]
+    cat_index.sort(key=lambda c: -c["count"])
+    # Add keyword categories that exist only on mirror scenes.
+    for slug, n in cat_counts.items():
+        if any(c["slug"] == slug for c in cat_index):
+            continue
+        info = official_names.get(slug) or {"slug": slug, "name": slug.replace("-", " ").title()}
+        cat_index.append({"slug": slug, "name": info["name"], "count": n,
+                          "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == slug for x in s["categories"])), "")})
+    cat_index.sort(key=lambda c: -c["count"])
+
+    star_index = []
+    for cid, p in pornstars_tax.items():
+        n = star_counts.get(p["slug"], 0)
+        if n == 0:
+            continue
+        star_index.append({"slug": p["slug"], "name": p["name"], "count": n,
+                           "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == p["slug"] for x in s["pornstars"])), "")})
+    for slug, n in star_counts.items():
+        if any(p["slug"] == slug for p in star_index):
+            continue
+        star_index.append({"slug": slug, "name": slug.replace("-", " ").title(), "count": n,
+                           "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == slug for x in s["pornstars"])), "")})
+    star_index.sort(key=lambda p: -p["count"])
+
+    upcoming = [o for o in official if o.get("upcoming")]
+    unmatched = [o for o in official if not any(s.get("official") and s["officialUrl"] == o["link"] for s in scenes)]
+
+    out = {
+        "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "stats": {
+            "officialTotal": len(official),
+            "officialMatched": matched,
+            "scenes": len(scenes),
+            "categories": len(cat_index),
+            "pornstars": len(star_index),
+        },
+        "hero": home_assets["hero"],
+        "ctaBg": home_assets["cta"],
+        "categories": cat_index,
+        "pornstars": star_index,
+        "upcoming": [{"title": o["title"], "date": o["date"], "thumb": o["thumb"], "blurb": o["blurb"],
+                      "link": o["link"], "slug": o["slug"]} for o in upcoming],
+        "unmatchedOfficial": [{"title": o["title"], "date": o["date"], "thumb": o["thumb"], "link": o["link"]} for o in unmatched],
+        "scenes": scenes,
+    }
+    with open(os.path.join(DATA, "site.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    report("stats: " + json.dumps(out["stats"]))
+    report("unmatched official: " + " | ".join(o["title"] for o in unmatched))
+    with open(os.path.join(DATA, "scrape-report.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(REPORT) + "\n")
+    print(json.dumps(out["stats"], indent=2), flush=True)
+    print(f"wrote data/site.json ({os.path.getsize(os.path.join(DATA, 'site.json')) // 1024} KB)", flush=True)
+
+
+if __name__ == "__main__":
+    main()
