@@ -1068,37 +1068,65 @@ class PerformerBook:
 # "ded"/"fredd" for Dredd, "porn"/"xxx"/"hot"/"bbc" over other words, etc.).
 MINE_STOP = {
     "porn", "porno", "sex", "sexy", "hot", "xxx", "ded", "fredd", "dredd", "dreddxxx", "bbc",
-    "rq", "onlyfans", "only4ans", "video", "full", "romp", "round", "part", "anal", "threesome",
-    "hardcore", "livestream", "stream", "live", "sextape", "vs", "and", "with", "her", "his",
-    "gets", "get", "takes", "take", "took", "share", "shares", "fucks", "fucked", "bangs",
-    "banged", "stretches", "stretched", "gaped", "oils", "by", "from", "for", "the", "a", "an",
-    "of", "to", "in", "on", "at", "xsex", "xnx", "freex", "milf", "teen", "chick", "bigdick",
-    "goth", "goddess", "redhead", "redheads", "asians", "inked", "cum", "cumshot", "facial",
-    "creampie", "doggy", "cowgirl", "missionary", "blowjob", "blowjobs", "deepthroat",
-    "interracial", "squirt", "orgy", "gangbang", "step", "sister", "daddy", "mom", "mother",
-    "wife", "slut", "whore", "babe", "babes", "girl", "girls", "new", "first", "second",
+    "rq", "onlyfans", "only4ans", "onlyxxx", "xxx4ans", "xxxy", "sexyy", "video", "videos",
+    "full", "romp", "round", "part", "anal", "threesome", "hardcore", "livestream", "stream",
+    "live", "sextape", "vs", "and", "with", "her", "his", "gets", "get", "takes", "take", "took",
+    "share", "shares", "fucks", "fucked", "fucking", "bangs", "banged", "stretches", "stretched",
+    "gaped", "oils", "by", "from", "for", "the", "a", "an", "of", "to", "in", "on", "at", "xsex",
+    "xnx", "freex", "milf", "teen", "chick", "bigdick", "goth", "goddess", "redhead", "redheads",
+    "asians", "inked", "cum", "cumshot", "facial", "creampie", "doggy", "cowgirl", "missionary",
+    "blowjob", "blowjobs", "deepthroat", "interracial", "squirt", "orgy", "gangbang", "step",
+    "sister", "daddy", "mom", "mother", "wife", "slut", "whore", "babe", "babes", "girl", "girls",
+    "new", "first", "second", "big", "tits", "tit", "ass", "asses", "pussy", "pussies", "boobs",
+    "booty", "butt", "hole", "holes", "blonde", "blondes", "brunette", "brunettes", "bombshell",
+    "bombshells", "beauty", "beauties", "busty", "petite", "tiny", "temptress", "teacher",
+    "teachers", "learns", "dream", "hook", "up", "exotic", "vixen", "sensual", "sensuous",
+    "russian", "ebony", "latina", "latinas", "japanese", "pawg", "amateur", "sensation", "queen",
+    "loves", "drenched", "tight", "asshole", "fuckdoll", "bitches", "baddie", "cute", "former",
+    "tweaking", "aka", "hotwife", "my", "can", "cant", "this", "that", "huge", "massive", "giant",
+    "monster", "deep", "hard", "rough", "wild", "time", "woman", "women", "only", "oral", "body",
+    "perfect", "pretty", "sweet", "young", "old", "mature", "reality", "public", "outdoor",
+    "homemade", "leaked", "exclusive", "official", "scene", "clip", "minute", "minutes", "hour",
+    "hours", "min", "mins", "watch", "online", "free", "hd", "tape", "girlfriends", "girlfriend",
 }
 
 
-def clean_mined_name(raw):
-    """Trim a mined name: cut at the first obfuscation word, cap at three tokens."""
+def clean_mined_name(raw, max_toks=3):
+    """Trim a mined name: skip leading filler, cut at the first obfuscation word, tidy
+    possessives ("Alexandra Mink's" -> Alexandra Mink) and repeated tokens."""
     c = re.sub(r"[^A-Za-z0-9' ]+", " ", clean_text(raw or ""))
     c = re.sub(r"\b\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b", " ", c)
     c = re.sub(r"\b(?:19|20)\d{2}\b", " ", c)
     toks = []
+    started = False
     for w in c.split():
-        if w.isdigit() or w.lower() in MINE_STOP:
-            break
+        w = w.strip("'")
+        if w.lower().endswith("'s"):
+            w = w[:-2]
+        w = w.strip("'")
+        if not w or w.isdigit():
+            if started:
+                break
+            continue
+        if w.lower() in MINE_STOP:
+            if started:
+                break
+            continue
         if len(w) < 2 or not re.match(r"^[A-Za-z]", w):
-            break
+            if started:
+                break
+            continue
+        started = True
         toks.append(w)
-        if len(toks) == 3:
+        if len(toks) == max_toks:
             break
+    while len(toks) > 1 and toks[-1].lower() == toks[0].lower():
+        toks.pop()
     if not toks:
         return ""
     if len(toks) == 1 and len(toks[0]) < 4:
         return ""
-    return pretty_name(" ".join(toks).strip(" '"))
+    return pretty_name(" ".join(toks))
 
 
 def mine_title_performers(title):
@@ -1108,7 +1136,7 @@ def mine_title_performers(title):
     t = re.sub(r"\s*[\[(].*?[\])]\s*", " ", t).strip()
     out = []
 
-    def add_parts(s, split_re=r"\s*(?:&|,|\+|\band\b)\s*"):
+    def add_parts(s, split_re=r"\s*(?:&|,|\+|\band\b)\s*", max_toks=3):
         parts = [p.strip() for p in re.split(split_re, s, flags=re.I) if p.strip()]
         # "Haley Reed Marilyn and Johnson" -> Haley Reed + Marilyn Johnson
         if len(parts) == 2 and len(name_tokens(parts[1])) == 1 and len(name_tokens(parts[0])) >= 3:
@@ -1116,7 +1144,7 @@ def mine_title_performers(title):
             moved = parts[0].rsplit(" ", 1)[1] + " " + parts[1]
             parts = [p0, moved]
         for p in parts:
-            c = clean_mined_name(p)
+            c = clean_mined_name(p, max_toks)
             if c:
                 out.append(c)
 
@@ -1126,11 +1154,11 @@ def mine_title_performers(title):
     m = re.match(r"^(?:dredd|dreddxxx|ded|fredd)\s*[-–:]\s*(.+?)\s*[-–:]\s*(?:only\s*fans?|onlyfans)\b", t, re.I)
     if m:
         add_parts(m.group(1))
-    m = re.match(r"^(?:only\s*fans?|onlyfans)\s*[-–:]\s*(.+?)\s*[-–:]\s*(?:dredd|ded|fredd|full)\b", t, re.I)
+    m = re.match(r"^(?:only\s*(?:fans?|4ans?))\s*[-–:]\s*(.+?)\s*[-–:]\s*(?:dredd|ded|fredd|full)\b", t, re.I)
     if m:
         add_parts(m.group(1))
-    m = re.match(r"^only\s*fans?\s*[-–:]\s*(.+)$", t, re.I)
-    if m and len(name_tokens(m.group(1))) <= 6:
+    m = re.match(r"^(?:only\s*(?:fans?|4ans?))\s*[-–:]?\s*(?:\d[\d/ .-]*\s+)?([A-Za-z][A-Za-z' ]+)$", t, re.I)
+    if m and len(name_tokens(m.group(1))) <= 5:
         c = clean_mined_name(m.group(1).split(",")[0])
         if c:
             out.append(c)
@@ -1139,7 +1167,7 @@ def mine_title_performers(title):
         add_parts(m.group(1))
     m = re.match(r"^([A-Za-z0-9' ]+?)\s+(?:gets?|takes?|took|shares?|oils?|fucks?|bangs?|banged|stretches?|stretched|gaped|live\s*stream|livestream)\b", t, re.I)
     if m:
-        add_parts(m.group(1), r"\s*(?:&|\band\b)\s*")
+        add_parts(m.group(1), r"\s*(?:&|\band\b)\s*", max_toks=2)
     m = re.match(r"^([A-Za-z][A-Za-z0-9'. ]+?)\s*&\s*(.+)$", t)
     if m and re.search(r"\b(?:dredd|ded|fredd|onlyfans|bbc|share|shares|gets?|takes?|with|full|anal)\b", t, re.I):
         add_parts(m.group(1))
@@ -1590,12 +1618,6 @@ def main():
                     picked.append(e)
             for nm in mine_title_performers(f.get("title", "")):
                 e = book.add_mined(nm)
-                if e and e not in picked:
-                    picked.append(e)
-            page = (f.get("play") or {}).get("page") or f.get("url") or ""
-            slug_txt = page.rstrip("/").split("/")[-1].replace("-", " ").replace("_", " ")
-            for pslug in title_performer_slugs(slug_txt, title_matcher):
-                e = next((x for x in book.entries if x["slug"] == pslug), None)
                 if e and e not in picked:
                     picked.append(e)
             # Mirror model lists repeat a short alias next to the full name ("Jade, Jade
