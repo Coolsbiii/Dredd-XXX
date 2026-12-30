@@ -80,14 +80,26 @@ watchporn dredd page 20: 19 items, 17 kept
 watchporn dredd page 21: 19 items, 4 kept
 watchporn dredd page 22: 18 items, 11 kept
 hooporn dredd page 1: 24 items, 24 new
-hooporn dredd page 2: 24 items, 0 new
+hooporn dredd page 2: 24 items, 24 new
+hooporn dredd page 3: 24 items, 24 new
+hooporn dredd page 4: 24 items, 24 new
+hooporn dredd page 5: 24 items, 24 new
+hooporn dredd page 6: 24 items, 24 new
+hooporn dredd page 7: 24 items, 24 new
+hooporn dredd page 8: 24 items, 24 new
+hooporn dredd page 9: 24 items, 24 new
+hooporn dredd page 10: 24 items, 24 new
+hooporn dredd page 11: 24 items, 24 new
+hooporn dredd page 12: 24 items, 24 new
+hooporn dredd page 13: 24 items, 24 new
+hooporn dredd page 14: 24 items, 24 new
+hooporn dredd page 15: 21 items, 21 new
+hooporn dredd page 16: 0 items, 0 new
 compilations dropped: 3
-duplicates removed: 112 (1428 -> 1316)
-matched official scenes: 144/172
-fallback search: 28
-fallback hit: Destiny Mira (hooporn)
-fallback hit: Annalingus & Cheerleader Kate (hooporn)
-fallback hit: Lola Rose (hooporn)
-fallback found: 3
-stats: {"officialTotal": 172, "officialMatched": 147, "scenes": 1319, "categories": 44, "pornstars": 260, "duplicatesRemoved": 112, "compilationsDropped": 3}
-unmatched official: Abby Sykes | Raissa Bellini | Maddie Wren | Mimi Malibu | Chloe Amore | Aria Alectra | Maisey Monroe | Angelina Diamanti | Yhivi | Dolly Dyson | Gem the Jewels | Summer Vixen | Emily Jade | Annalingus Anal | Natalia Starr | Rissa May | Dara Bella (Money Birdette) & Nadine Kerastas | Melody Marks #2 | Melody Marks | Karmen Karma | Kenzie Taylor | Luna Lovely | Madi Collins | Nickey Huntsman | Summer Vixen
+duplicates removed: 202 (1761 -> 1559)
+matched official scenes: 167/172
+fallback search: 5
+fallback found: 0
+duplicate sweep: 108 (1559 -> 1451)
+stats: {"officialTotal": 172, "officialMatched": 167, "scenes": 1451, "categories": 44, "pornstars": 278, "duplicatesRemoved": 310, "compilationsDropped": 3}
+unmatched official: Abby Sykes | Maddie Wren | Aria Alectra | Gem the Jewels | Annalingus Anal
