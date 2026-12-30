@@ -127,6 +127,7 @@ button{font-family:inherit;cursor:pointer}
 .pagination{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:26px 16px 40px}
 .pagination a,.pagination span{font-family:"Roboto Condensed",sans-serif;font-size:20px;padding:8px 14px;border:1px solid #000;color:#000}
 .pagination .current{background:#000;color:#fff}
+.pagination .gap{border:0;padding:8px 4px}
 .pagination a:hover{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* categories */

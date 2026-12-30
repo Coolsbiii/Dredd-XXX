@@ -89,9 +89,19 @@
     var pages = Math.ceil(total / PAGE_SIZE);
     if (pages <= 1) return "";
     var out = ['<div class="pagination">'];
-    for (var i = 1; i <= pages && i <= 40; i++) {
-      if (i === page) out.push('<span class="current">Page' + i + '</span>');
-      else out.push('<a href="' + base + i + '">Page' + i + '</a>');
+    var nums = [];
+    for (var i = 1; i <= pages; i++) {
+      if (i <= 2 || i > pages - 2 || Math.abs(i - page) <= 3) {
+        nums.push(i);
+      } else if (nums.length && nums[nums.length - 1] !== "...") {
+        nums.push("...");
+      }
+    }
+    for (var k = 0; k < nums.length; k++) {
+      var n = nums[k];
+      if (n === "...") out.push('<span class="gap">…</span>');
+      else if (n === page) out.push('<span class="current">Page' + n + '</span>');
+      else out.push('<a href="' + base + n + '">Page' + n + '</a>');
     }
     out.push('</div>');
     return out.join("");
