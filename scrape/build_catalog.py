@@ -957,7 +957,7 @@ def name_match(groups, toks):
 
 # --------------------------------------------------------------------------- performers
 
-PERF_DESCRIPTOR = {"anal", "scene", "video", "xxx", "porn", "part", "upcoming", "round"}
+PERF_DESCRIPTOR = {"anal", "scene", "video", "xxx", "porn", "pov", "part", "upcoming", "round"}
 PERF_SKIP = {"dredd", "dreddxxx", "dredd xxx", "onlyfans", "officialdreddxxx"}
 
 
@@ -986,6 +986,12 @@ class PerformerBook:
                 return e
         if not toks:
             return None
+        if not strict:
+            joined = "".join(toks)
+            for e in self.entries:
+                ej = "".join(e["toks"])
+                if ej == joined or (min(len(ej), len(joined)) >= 5 and fuzzy_eq(ej, joined)):
+                    return e
         for e in self.entries:
             if len(e["toks"]) != len(toks):
                 continue
@@ -1058,7 +1064,7 @@ def official_performers(title, tag_names, term_names):
             if len(ttoks) > len(ctoks) and ctoks and ttoks[:len(ctoks)] == ctoks:
                 chosen = pretty_name(t)
                 break
-        chosen = re.sub(r"\s+(anal|scene|video)$", "", pretty_name(chosen), flags=re.I).strip()
+        chosen = re.sub(r"\s+(anal|scene|video|pov)$", "", pretty_name(chosen), flags=re.I).strip()
         if chosen and chosen.lower() not in PERF_SKIP:
             out.append(chosen)
     # De-dupe within a scene while keeping order.
@@ -1385,13 +1391,18 @@ def main():
             for slug in keyword_categories(f["title"], official_names):
                 info = official_names.get(slug) or {"slug": slug, "name": slug.replace("-", " ").title()}
                 cats.append({"name": info["name"], "slug": info["slug"]})
-            stars = []
+            picked = []
             for m in f.get("models", []):
                 if not m or clean_text(m).lower() in PERF_SKIP:
                     continue
                 e = book.add_other(m)
-                if e and all(p["slug"] != e["slug"] for p in stars):
-                    stars.append({"name": e["name"], "slug": e["slug"]})
+                if e and e not in picked:
+                    picked.append(e)
+            # Mirror model lists repeat a short alias next to the full name ("Jade, Jade
+            # Valentine"): one performer per scene, so drop the prefix.
+            picked = [e for e in picked
+                      if not any(len(o["toks"]) > len(e["toks"]) and o["toks"][:len(e["toks"])] == e["toks"] for o in picked)]
+            stars = [{"name": e["name"], "slug": e["slug"]} for e in picked]
             title = f["title"]
             slug = "-".join(sorted(slug_tokens(title))[:4]) or f["id"]
             date = ""
