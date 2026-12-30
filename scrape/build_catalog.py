@@ -40,8 +40,8 @@ MAX_HOOPORN_PAGES = 30
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
-    r"\b(compilation|compilations|best[ -]?of|collection|anthology|mega ?pack|marathon|mixtape"
-    r"|vol\.? ?\d|volume ?\d|scenes? ?\d+ ?- ?\d+)\b",
+    r"\b(compilation|compilations|cumpilation|cumpilations|best[ -]?of|collection|anthology"
+    r"|mega ?pack|marathon|mixtape|vol\.? ?\d|volume ?\d|scenes? ?\d+ ?- ?\d+|part ?\d+ ?of ?\d+)\b",
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
@@ -666,17 +666,23 @@ def hooporn_embed(item):
 
 def fetch_hooporn_dredd():
     listed = {}
+    base = "https://hooporn.com/studio/dredd"
     for page in range(1, MAX_HOOPORN_PAGES + 1):
-        base = "https://hooporn.com/studio/dredd"
-        urls = [base] if page == 1 else [base + f"?page={page}", base + f"/{page}", base + f"/page/{page}"]
         items = []
-        for url in urls:
-            body = http_get(url)
-            if not body:
-                continue
-            items = parse_hooporn_listing(body)
-            if items:
-                break
+        if page == 1:
+            body = http_get(base)
+            items = parse_hooporn_listing(body) if body else []
+        else:
+            # Pagination shape varies between KVS forks: take the first URL that yields
+            # watch ids we have not seen yet.
+            for url in (base + f"/{page}/", base + f"/{page}", base + f"?page={page}", base + f"/page/{page}/"):
+                body = http_get(url)
+                if not body:
+                    continue
+                got = parse_hooporn_listing(body)
+                if got and any(it["id"] not in listed for it in got):
+                    items = got
+                    break
         fresh = [it for it in items if it["id"] not in listed]
         for it in fresh:
             listed[it["id"]] = it
@@ -760,6 +766,38 @@ def dedupe_free(free):
     return kept
 
 
+def final_dedupe(scenes):
+    """Second sweep over the finished list: mirror re-titles that survived the build
+    (same runtime within 4 s and at least a third of title words shared). Official scenes
+    are never dropped against each other."""
+    def rank(s):
+        return (1 if s.get("official") else 0, SOURCE_RANK.get(s.get("source"), 0), s["dur"])
+
+    kept = []
+    for s in sorted(scenes, key=rank, reverse=True):
+        toks = scene_tokens(s["title"])
+        dup = False
+        for k in kept:
+            if s.get("official") and k.get("official"):
+                continue
+            if abs(k["dur"] - s["dur"]) <= 4 and toks and k["_toks"]:
+                inter = len(toks & k["_toks"])
+                union = len(toks | k["_toks"])
+                if union and inter / union >= 0.34:
+                    dup = True
+                    break
+                if len(inter) >= 2 and inter == toks:
+                    dup = True
+                    break
+        if dup:
+            continue
+        s["_toks"] = toks
+        kept.append(s)
+    for k in kept:
+        k.pop("_toks", None)
+    return kept
+
+
 # --------------------------------------------------------------------------- matching (official)
 
 def performer_groups(title):
@@ -774,27 +812,21 @@ def performer_groups(title):
 
 
 def fuzzy_eq(a, b):
-    """True when two name tokens are equal or one typo apart (the official site has typos:
-    "Lily Alocott" for Alcott, "Chloe Amore" for Amour)."""
+    """True when two name tokens are equal or up to two typos apart (the official site has
+    typos: "Lily Alocott" for Alcott, "Chloe Amore" for Amour). Same first letter, >= 5 chars."""
     if a == b:
         return True
-    if len(a) < 5 or len(b) < 5 or abs(len(a) - len(b)) > 1:
+    if min(len(a), len(b)) < 5 or a[0] != b[0] or abs(len(a) - len(b)) > 2:
         return False
-    if len(a) == len(b):
-        return sum(1 for x, y in zip(a, b) if x != y) <= 1
-    if len(a) > len(b):
-        a, b = b, a
-    i = j = skip = 0
-    while i < len(a) and j < len(b):
-        if a[i] == b[j]:
-            i += 1
-            j += 1
-        else:
-            skip += 1
-            j += 1
-            if skip > 1:
-                return False
-    return True
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+        if min(cur) > 2:
+            return False
+        prev = cur
+    return prev[-1] <= 2
 
 
 def group_hits(groups, toks):
@@ -1113,6 +1145,13 @@ def main():
             "source": f["source"],
         })
 
+    # Second dupe sweep over the finished rows (mirror re-titles).
+    before = len(scenes)
+    scenes = final_dedupe(scenes)
+    sweep_removed = before - len(scenes)
+    print(f"duplicate sweep: {sweep_removed} removed ({before} -> {len(scenes)})", flush=True)
+    report(f"duplicate sweep: {sweep_removed} ({before} -> {len(scenes)})")
+
     # Order: official releases by date (newest first), then the rest by runtime.
     offs = [s for s in scenes if s["official"]]
     offs.sort(key=lambda s: (s["date"] or ""), reverse=True)
@@ -1171,7 +1210,7 @@ def main():
             "scenes": len(scenes),
             "categories": len(cat_index),
             "pornstars": len(star_index),
-            "duplicatesRemoved": dupes_removed,
+            "duplicatesRemoved": dupes_removed + sweep_removed,
             "compilationsDropped": dropped_comp,
         },
         "hero": home_assets["hero"],
