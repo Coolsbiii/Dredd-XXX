@@ -223,7 +223,7 @@
       '<div class="player">' + player + '</div>' +
       '<div class="under">Watch the entire scene — free &amp; uncut</div>' +
       '<div class="durline">Runtime ' + esc(fmtDur(s.dur)) + ' · full-length, nothing clipped' +
-      (s.officialUrl ? ' · <a href="' + esc(s.officialUrl) + '" target="_blank" rel="noopener">official page ↗</a>' : '') + '</div>' +
+      (s.officialUrl ? ' · <a href="' + esc(s.officialUrl) + '" target="_blank" rel="noopener">official page</a>' : '') + '</div>' +
       '</section>';
     html += ctaBand("JOIN NOW & GET ACCESS TO ALL OF DREDD'S BEST SCENES!", ctaBgFor(1), "CLICK HERE TO JOIN", "#/join");
     if (related.length) {
@@ -278,7 +278,7 @@
         return '<a class="off-item" href="' + esc(o.link) + '" target="_blank" rel="noopener">' +
           '<div class="thumb">' + (o.thumb ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(o.thumb) + '" alt="' + esc(o.title) + '" onerror="this.style.display=\'none\'">' : '') + '</div>' +
           '<div class="t">' + esc(o.title) + '</div>' +
-          '<div class="d">' + esc(fmtDate(o.date)) + ' · Official ↗</div></a>';
+          '<div class="d">' + esc(fmtDate(o.date)) + ' · Official site</div></a>';
       }).join("") + '</div>';
     $("#app").innerHTML = html;
   }
@@ -309,7 +309,8 @@
       return;
     }
     if (route === "scenes") {
-      archiveView("All Dredd Scenes", state.scenes.length + " full-length scenes, complete and uncut", state.scenes, page, "#/scenes/");
+      var spage = parseInt(parts[1], 10) || 1;
+      archiveView("All Dredd Scenes", state.scenes.length + " full-length scenes, complete and uncut", state.scenes, spage, "#/scenes/");
       return;
     }
     if (route === "join") { viewJoin(); return; }

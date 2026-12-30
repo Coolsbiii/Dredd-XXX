@@ -42,7 +42,7 @@ button{font-family:inherit;cursor:pointer}
 @media (max-width:900px){
   .site-header{height:auto;flex-wrap:wrap;padding:0 8px}
   .site-header .logo,.site-header .logo img{height:54px}
-  .site-nav{width:100%;justify-content:space-between;height:auto;border-top:1px solid #eee}
+  .site-nav{width:100%;justify-content:center;gap:2px;height:auto;border-top:1px solid #eee;flex-wrap:wrap}
   .site-nav a{font-size:16px;padding:10px 8px}
   .site-nav .join-btn{font-size:20px;padding:10px 12px;margin:4px 4px 4px 0}
 }

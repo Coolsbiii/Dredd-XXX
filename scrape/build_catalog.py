@@ -403,8 +403,6 @@ def match_official(official, free):
     order = sorted(range(len(official)), key=lambda i: -sum(len(g) for g in performer_groups(official[i]["title"])))
     for idx in order:
         o = official[idx]
-        if o.get("upcoming"):
-            continue
         groups = performer_groups(o["title"])
         if not groups:
             continue
@@ -515,7 +513,7 @@ def main():
 
     # Fallback: unmatched official scenes get a fullporner title search by performer name.
     matched_links = {s["official"]["link"] for s in free if s.get("official")}
-    todo = [o for o in official if not o.get("upcoming") and o["link"] not in matched_links][:150]
+    todo = [o for o in official if o["link"] not in matched_links][:150]
     print(f"== fallback search for {len(todo)} unmatched official scenes ==", flush=True)
     report(f"fallback search: {len(todo)}")
     existing_ids = {f["id"] for f in free}
