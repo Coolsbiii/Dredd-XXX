@@ -985,9 +985,10 @@ def pretty_name(name):
 # FullPorner's model line mixes tags in with names; these are never a performer.
 MODEL_JUNK = {
     "curvy", "madness", "can't", "cant", "gonzo", "sharing", "eager", "indian", "mammaries",
-    "stacked", "thick", "tunnel", "king", "janson", "big", "ass", "tits", "pov", "onlyfans",
-    "step", "bbc", "anal", "teen", "milf", "petite", "busty", "ebony", "latina", "blonde",
-    "brunette", "amateur", "homemade", "reality", "public", "outdoor", "leaked", "exclusive",
+    "stacked", "thick", "tunnel", "king", "janson", "backdoorgf", "julesjordan", "big", "ass",
+    "tits", "pov", "onlyfans", "step", "bbc", "anal", "teen", "milf", "petite", "busty", "ebony",
+    "latina", "blonde", "brunette", "amateur", "homemade", "reality", "public", "outdoor",
+    "leaked", "exclusive",
 }
 
 
@@ -1099,7 +1100,9 @@ MINE_STOP = {
     "perfect", "pretty", "sweet", "young", "old", "mature", "reality", "public", "outdoor",
     "homemade", "leaked", "exclusive", "official", "scene", "clip", "minute", "minutes", "hour",
     "hours", "min", "mins", "watch", "online", "free", "hd", "tape", "girlfriends", "girlfriend",
-    "asian", "dick", "dicks", "cock", "cocks", "sub",
+    "asian", "dick", "dicks", "cock", "cocks", "sub", "madness", "gonzo", "can't", "cant",
+    "sharing", "eager", "mammaries", "stacked", "thick", "tunnel", "king", "janson",
+    "backdoorgf", "julesjordan",
 }
 
 
