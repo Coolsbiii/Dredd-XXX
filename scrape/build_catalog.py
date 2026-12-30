@@ -781,12 +781,13 @@ def final_dedupe(scenes):
             if s.get("official") and k.get("official"):
                 continue
             if abs(k["dur"] - s["dur"]) <= 4 and toks and k["_toks"]:
-                inter = len(toks & k["_toks"])
+                inter_set = toks & k["_toks"]
+                inter = len(inter_set)
                 union = len(toks | k["_toks"])
                 if union and inter / union >= 0.34:
                     dup = True
                     break
-                if len(inter) >= 2 and inter == toks:
+                if inter >= 2 and inter_set == toks:
                     dup = True
                     break
         if dup:
