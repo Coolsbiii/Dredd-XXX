@@ -15,8 +15,11 @@ Plain static site, no build step:
   - `viralxxxporn.com/models/dredd/` — Dredd model page (210 videos incl. newest official releases, KVS `/embed/<id>/`)
   - `watchporn.to/models/dredd/` — Dredd model page (full-length Dredd scenes incl. the BluDreamsXXX/OfficialDredd archive, `/embed/<id>/`) + performer-name fallback search
   - `hooporn.com/studio/dredd` — DREDD studio channel (403 videos, watch page carries the vid.hooporn.com iframe) + performer-name fallback search
+  - `trahkino.cc` — Dredd OnlyFans reposts (search `dreddxxx`, `/embed/<id>` player), incl. the Abbie Sykes, Maddie Wren and Ana Lingus scenes
   - `porntrex.com` — Dredd model page (embed players)
+  - `scrape/extras.json` — hand-verified full-length mirrors the crawls cannot reach (e.g. Gem Jewels & Dredd)
   - No duplicates (exact title signature, or runtime within 20 s with ≥50% shared title words) and no compilations (best-of/collections/volumes dropped); every scene ≥ 20 min
+  - Official matching tolerates performer-name typos and variants (`Abbie`/`Abby`, `Ari`/`Aria`, `Annalingus` for `Ana Lingus`)
 
 A GitHub Actions workflow (`.github/workflows/scrape.yml`) re-runs the crawl on push to `scrape/**`, on demand, and daily, then commits the refreshed catalogue.
 

@@ -37,6 +37,7 @@ MAX_BUBBLECUM_PAGES = 10
 MAX_VIRAL_PAGES = 20
 MAX_WATCHPORN_PAGES = 40
 MAX_HOOPORN_PAGES = 30
+MAX_TRAHKINO_PAGES = 4
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
@@ -45,7 +46,8 @@ COMPILATION_RE = re.compile(
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
-SOURCE_RANK = {"fullporner": 7, "watchporn": 6, "hooporn": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
+SOURCE_RANK = {"curated": 9, "fullporner": 7, "watchporn": 6, "hooporn": 5, "fpo": 4, "viral": 3,
+               "bubblecum": 2, "trahkino": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -712,6 +714,83 @@ def fetch_hooporn_dredd():
     return out
 
 
+def parse_trahkino_listing(body):
+    items = []
+    for block in body.split('<div class="item')[1:]:
+        b = block[:4000]
+        m = re.search(r'<a href="(https://trahkino\.cc/video/[^"]+?/(\d+)/)"', b)
+        if not m:
+            continue
+        url, vid = m.group(1), m.group(2)
+        tm = re.search(r'<strong class="title">(.*?)</strong>', b, re.S)
+        title = strip_tags(tm.group(1)) if tm else ""
+        dm = re.search(r'<div class="duration">(.*?)</div>', b, re.S)
+        dur = parse_duration(dm.group(1)) if dm else 0
+        im = re.search(r'<img class="thumb" src="([^"]+)"', b)
+        thumb = im.group(1) if im else ""
+        if title and url.startswith("https://trahkino.cc/video/"):
+            items.append({"id": vid, "title": title, "dur": dur, "thumb": thumb, "url": url})
+    return items
+
+
+def fetch_trahkino_dredd():
+    """Full Dredd XXX OnlyFans scenes reposted on TrahKino (search: dreddxxx)."""
+    listed = {}
+    base = "https://trahkino.cc/search-1/dreddxxx/"
+    for page in range(1, MAX_TRAHKINO_PAGES + 1):
+        url = base if page == 1 else base + f"?from_videos={page}"
+        body = http_get(url)
+        items = parse_trahkino_listing(body) if body else []
+        fresh = [it for it in items if it["id"] not in listed]
+        for it in fresh:
+            listed[it["id"]] = it
+        print(f"trahkino dredd page {page}: {len(items)} items ({len(fresh)} new, total {len(listed)})", flush=True)
+        report(f"trahkino dredd page {page}: {len(items)} items, {len(fresh)} new")
+        if not items or not fresh:
+            break
+    out = []
+    for it in listed.values():
+        # The search also returns unrelated clips: only named Dredd scenes ship.
+        if "dredd" not in it["title"].lower():
+            continue
+        if it["dur"] < MIN_FULL_SEC or not scene_tokens(it["title"]):
+            continue
+        it["source"] = "trahkino"
+        it["models"] = []
+        it["play"] = {"kind": "iframe", "url": f"https://trahkino.cc/embed/{it['id']}", "page": it["url"]}
+        out.append(it)
+    print(f"trahkino dredd: {len(out)} full-length of {len(listed)} listed", flush=True)
+    return out
+
+
+def load_extras():
+    """Hand-verified full-length mirrors that the site crawls cannot reach (extras.json)."""
+    path = os.path.join(HERE, "extras.json")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        arr = json.load(fh)
+    out = []
+    for x in arr:
+        dur = int(x.get("dur") or 0)
+        embed = x.get("embed", "")
+        title = clean_text(x.get("title", ""))
+        if not title or not embed or dur < MIN_FULL_SEC:
+            continue
+        vid = "extra-" + re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+        out.append({
+            "id": vid,
+            "title": title,
+            "dur": dur,
+            "thumb": x.get("thumb", ""),
+            "models": x.get("models", []) or [],
+            "source": x.get("source", "curated"),
+            "url": x.get("page", embed),
+            "play": {"kind": "iframe", "url": embed, "page": x.get("page", embed)},
+        })
+    return out
+
+
 # --------------------------------------------------------------------------- matching
 SIG_STOP = {
     "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
@@ -813,21 +892,44 @@ def performer_groups(title):
 
 
 def fuzzy_eq(a, b):
-    """True when two name tokens are equal or up to two typos apart (the official site has
-    typos: "Lily Alocott" for Alcott, "Chloe Amore" for Amour). Same first letter, >= 5 chars."""
+    """True when two name tokens are equal or tolerate typos (the official site has typos:
+    "Lily Alocott" for Alcott, "Chloe Amore" for Amour, "Abby"/"Abbie"). Short names allow
+    one edit ("Ari"/"Aria"); longer names allow two. Same first letter."""
     if a == b:
         return True
-    if min(len(a), len(b)) < 5 or a[0] != b[0] or abs(len(a) - len(b)) > 2:
+    if not a or not b or a[0] != b[0] or min(len(a), len(b)) < 3 or abs(len(a) - len(b)) > 2:
+        return False
+    limit = 1 if min(len(a), len(b)) < 5 else 2
+    if abs(len(a) - len(b)) > limit:
         return False
     prev = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         cur = [i] + [0] * len(b)
         for j, cb in enumerate(b, 1):
             cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
-        if min(cur) > 2:
+        if min(cur) > limit:
             return False
         prev = cur
-    return prev[-1] <= 2
+    return prev[-1] <= limit
+
+
+def name_stem(t):
+    """Collapse the common -ie/-y spelling split ("Abbie" -> "Abby")."""
+    return t[:-2] + "y" if t.endswith("ie") and len(t) > 3 else t
+
+
+def token_hit(w, toks):
+    """True when a performer name token appears in a scene's tokens, tolerating typos,
+    short-name variants and run-together spellings ("Annalingus" for "Ana Lingus")."""
+    for t in toks:
+        if fuzzy_eq(w, t) or fuzzy_eq(name_stem(w), name_stem(t)):
+            return True
+    if len(w) >= 6:
+        for a in toks:
+            for b in toks:
+                if a != b and fuzzy_eq(w, a + b):
+                    return True
+    return False
 
 
 def group_hits(groups, toks):
@@ -835,7 +937,7 @@ def group_hits(groups, toks):
     hit_groups = 0
     hit_tokens = 0
     for g in groups:
-        if all(any(fuzzy_eq(w, t) for t in toks) for w in g):
+        if all(token_hit(w, toks) for w in g):
             hit_groups += 1
             hit_tokens += len(g)
     return hit_groups, hit_tokens
@@ -843,7 +945,7 @@ def group_hits(groups, toks):
 
 def name_match(groups, toks):
     """All performer groups present in the token set."""
-    return all(any(fuzzy_eq(w, t) for t in toks) for g in groups for w in g)
+    return all(token_hit(w, toks) for g in groups for w in g)
 
 
 def match_official(official, free):
@@ -1040,6 +1142,20 @@ def main():
         free += fetch_hooporn_dredd()
     except Exception as e:
         print(f"  ! hooporn failed: {e}", flush=True)
+    print("== free: trahkino Dredd ==", flush=True)
+    try:
+        free += fetch_trahkino_dredd()
+    except Exception as e:
+        print(f"  ! trahkino failed: {e}", flush=True)
+    print("== free: curated extras ==", flush=True)
+    try:
+        extras = load_extras()
+    except Exception as e:
+        print(f"  ! extras failed: {e}", flush=True)
+        extras = []
+    free += extras
+    print(f"curated extras: {len(extras)}", flush=True)
+    report(f"curated extras: {len(extras)}")
 
     # No compilations: drop best-ofs, collections and volumes.
     before = len(free)
