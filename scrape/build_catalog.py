@@ -1088,6 +1088,7 @@ MINE_STOP = {
     "perfect", "pretty", "sweet", "young", "old", "mature", "reality", "public", "outdoor",
     "homemade", "leaked", "exclusive", "official", "scene", "clip", "minute", "minutes", "hour",
     "hours", "min", "mins", "watch", "online", "free", "hd", "tape", "girlfriends", "girlfriend",
+    "asian", "dick", "dicks", "cock", "cocks", "sub",
 }
 
 
@@ -1244,7 +1245,14 @@ def official_performers(title, tag_names, term_names):
     used to expand a one-word title part ("Kimmy and Lulu" -> Kimmy Kim / Lulu Chu).
     """
     out = []
-    parts = [p.strip(" -–—") for p in re.split(r"\s*(?:&|,|\+|\band\b)\s*", clean_text(title or ""), flags=re.I)]
+    raw_parts = [p.strip(" -–—") for p in re.split(r"\s*(?:&|,|\+|\band\b)\s*", clean_text(title or ""), flags=re.I)]
+    parts = []
+    for rp in raw_parts:
+        m = re.match(r"^(.*?)\s*\((.+)\)\s*$", rp)
+        if m:
+            parts.extend([m.group(1).strip(), m.group(2).strip()])
+        else:
+            parts.append(rp)
     for part in parts:
         toks = name_tokens(part)
         if not toks:
