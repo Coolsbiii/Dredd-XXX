@@ -95,11 +95,16 @@ hooporn dredd page 13: 24 items, 24 new
 hooporn dredd page 14: 24 items, 24 new
 hooporn dredd page 15: 21 items, 21 new
 hooporn dredd page 16: 0 items, 0 new
+trahkino dredd page 1: 36 items, 36 new
+trahkino dredd page 2: 36 items, 36 new
+trahkino dredd page 3: 36 items, 36 new
+trahkino dredd page 4: 36 items, 36 new
+curated extras: 1
 compilations dropped: 3
-duplicates removed: 202 (1761 -> 1559)
-matched official scenes: 167/172
-fallback search: 5
+duplicates removed: 246 (1855 -> 1609)
+matched official scenes: 172/172
+fallback search: 0
 fallback found: 0
-duplicate sweep: 108 (1559 -> 1451)
-stats: {"officialTotal": 172, "officialMatched": 167, "scenes": 1451, "categories": 44, "pornstars": 278, "duplicatesRemoved": 310, "compilationsDropped": 3}
-unmatched official: Abby Sykes | Maddie Wren | Aria Alectra | Gem the Jewels | Annalingus Anal
+duplicate sweep: 116 (1609 -> 1493)
+stats: {"officialTotal": 172, "officialMatched": 172, "scenes": 1493, "categories": 44, "pornstars": 278, "duplicatesRemoved": 362, "compilationsDropped": 3}
+unmatched official: 
