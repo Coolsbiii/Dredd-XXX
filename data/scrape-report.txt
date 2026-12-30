@@ -16,7 +16,7 @@ fullporner dredd page 13: 17 items, 17 new
 fullporner dredd page 14: 0 items, 0 new
 porntrex dredd page 1: 24 items, 23 kept
 fpo dredd page 1: 20 items, 18 kept
-fpo dredd page 2: 20 items, 19 kept
+fpo dredd page 2: 20 items, 20 kept
 fpo dredd page 3: 20 items, 20 kept
 fpo dredd page 4: 20 items, 19 kept
 fpo dredd page 5: 20 items, 20 kept
@@ -56,7 +56,7 @@ bubblecum dredd page 5: 24 items, 24 new
 bubblecum dredd page 6: 5 items, 5 new
 bubblecum dredd page 7: 24 items, 0 new
 viral dredd page 1: 12 items, 10 kept
-viral dredd page 2: 3 items, 3 kept
+viral dredd page 2: 2 items, 2 kept
 watchporn dredd page 1: 19 items, 12 kept
 watchporn dredd page 2: 19 items, 9 kept
 watchporn dredd page 3: 19 items, 14 kept
@@ -105,6 +105,6 @@ duplicates removed: 247 (1856 -> 1609)
 matched official scenes: 172/172
 fallback search: 0
 fallback found: 0
-duplicate sweep: 119 (1609 -> 1490)
-stats: {"officialTotal": 172, "officialMatched": 168, "scenes": 1490, "categories": 44, "pornstars": 467, "duplicatesRemoved": 366, "compilationsDropped": 3}
+duplicate sweep: 121 (1609 -> 1488)
+stats: {"officialTotal": 172, "officialMatched": 168, "scenes": 1488, "categories": 44, "pornstars": 467, "duplicatesRemoved": 368, "compilationsDropped": 3}
 unmatched official: 
