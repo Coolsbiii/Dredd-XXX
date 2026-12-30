@@ -678,14 +678,51 @@ def performer_groups(title):
     return groups
 
 
-def free_haystack(scene):
-    return " " + " ".join(slug_tokens(scene["title"] + " " + " ".join(scene.get("models", [])))) + " "
+def fuzzy_eq(a, b):
+    """True when two name tokens are equal or one typo apart (the official site has typos:
+    "Lily Alocott" for Alcott, "Chloe Amore" for Amour)."""
+    if a == b:
+        return True
+    if len(a) < 5 or len(b) < 5 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(1 for x, y in zip(a, b) if x != y) <= 1
+    if len(a) > len(b):
+        a, b = b, a
+    i = j = skip = 0
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+        else:
+            skip += 1
+            j += 1
+            if skip > 1:
+                return False
+    return True
+
+
+def group_hits(groups, toks):
+    """(performer groups fully found, name tokens matched) inside a scene's token set."""
+    hit_groups = 0
+    hit_tokens = 0
+    for g in groups:
+        if all(any(fuzzy_eq(w, t) for t in toks) for w in g):
+            hit_groups += 1
+            hit_tokens += len(g)
+    return hit_groups, hit_tokens
+
+
+def name_match(groups, toks):
+    """All performer groups present in the token set."""
+    return all(any(fuzzy_eq(w, t) for t in toks) for g in groups for w in g)
 
 
 def match_official(official, free):
     """Greedy match of official scenes to free full-length copies by performer name."""
     used = set()
     matched = 0
+    free_toks = [slug_tokens(f["title"] + " " + " ".join(f.get("models", []))) for f in free]
     # Most specific official titles first (multi-performer scenes need the right copy).
     order = sorted(range(len(official)), key=lambda i: -sum(len(g) for g in performer_groups(official[i]["title"])))
     for idx in order:
@@ -697,13 +734,7 @@ def match_official(official, free):
         for j, f in enumerate(free):
             if j in used:
                 continue
-            hay = free_haystack(f)
-            hit_groups = 0
-            hit_tokens = 0
-            for g in groups:
-                if all((" " + w + " ") in hay for w in g):
-                    hit_groups += 1
-                    hit_tokens += len(g)
+            hit_groups, hit_tokens = group_hits(groups, free_toks[j])
             if hit_groups == 0:
                 continue
             # Prefer a copy that covers every performer, then more name tokens, then longer.
@@ -736,8 +767,7 @@ def fallback_search(o, existing_ids):
         hay_raw = it.get("tag", "") + " " + " ".join(it.get("models", [])) + " " + it["title"]
         if "dredd" not in hay_raw.lower():
             continue
-        hay = " " + " ".join(slug_tokens(it["title"] + " " + " ".join(it.get("models", [])))) + " "
-        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+        if not name_match(groups, slug_tokens(it["title"] + " " + " ".join(it.get("models", [])))):
             continue
         p = fullporner_player(it["id"])
         if not p:
@@ -763,8 +793,7 @@ def fallback_fpo(o, existing_ids):
             continue
         if "dredd" not in it["title"].lower():
             continue
-        hay = " " + " ".join(slug_tokens(it["title"])) + " "
-        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+        if not name_match(groups, slug_tokens(it["title"])):
             continue
         it["source"] = "fpo"
         it["play"] = {"kind": "iframe", "url": f"https://www.fpo.xxx/embed/{it['id']}/", "page": it["url"]}
@@ -787,8 +816,7 @@ def fallback_watchporn(o, existing_ids):
             continue
         if "dredd" not in it["title"].lower():
             continue
-        hay = " " + " ".join(slug_tokens(it["title"])) + " "
-        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+        if not name_match(groups, slug_tokens(it["title"])):
             continue
         it["source"] = "watchporn"
         it["play"] = {"kind": "iframe", "url": f"https://watchporn.to/embed/{it['id']}/", "page": it["url"]}
