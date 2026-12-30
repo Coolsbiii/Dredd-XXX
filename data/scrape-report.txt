@@ -105,6 +105,6 @@ duplicates removed: 246 (1855 -> 1609)
 matched official scenes: 172/172
 fallback search: 0
 fallback found: 0
-duplicate sweep: 116 (1609 -> 1493)
-stats: {"officialTotal": 172, "officialMatched": 172, "scenes": 1493, "categories": 44, "pornstars": 278, "duplicatesRemoved": 362, "compilationsDropped": 3}
+duplicate sweep: 90 (1609 -> 1519)
+stats: {"officialTotal": 172, "officialMatched": 172, "scenes": 1519, "categories": 44, "pornstars": 290, "duplicatesRemoved": 336, "compilationsDropped": 3}
 unmatched official: 
