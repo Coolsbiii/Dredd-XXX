@@ -787,6 +787,7 @@ def load_extras():
             "source": x.get("source", "curated"),
             "url": x.get("page", embed),
             "play": {"kind": "iframe", "url": embed, "page": x.get("page", embed)},
+            "forceOfficialSlug": x.get("officialSlug", ""),
         })
     return out
 
@@ -938,26 +939,6 @@ def token_hit(w, toks):
     return False
 
 
-def matched_free_tokens(groups, toks):
-    """The scene-title tokens that actually belong to the official performers."""
-    used = set()
-    for g in groups:
-        for w in g:
-            for t in toks:
-                if fuzzy_eq(w, t) or fuzzy_eq(name_stem(w), name_stem(t)):
-                    used.add(t)
-            if len(w) >= 6:
-                for a in toks:
-                    for b in toks:
-                        if a != b and fuzzy_eq(w, a + b):
-                            used.add(a)
-                            used.add(b)
-    return used
-
-
-EXTRA_NAME_STOP = {"onlyfans", "dreddxxx", "x", "romp", "fans", "only"}
-
-
 def group_hits(groups, toks):
     """(performer groups fully found, name tokens matched) inside a scene's token set."""
     hit_groups = 0
@@ -978,28 +959,38 @@ def match_official(official, free):
     """Greedy match of official scenes to free full-length copies by performer name."""
     used = set()
     matched = 0
+    # Curated extras can pin a specific official scene ("officialSlug" in extras.json) when the
+    # crawls only find a bundle/threesome that shares the performer's name.
+    by_slug = {o["slug"]: i for i, o in enumerate(official)}
+    forced_officials = set()
+    for j, f in enumerate(free):
+        slug = f.get("forceOfficialSlug")
+        if slug and slug in by_slug:
+            o = official[by_slug[slug]]
+            f["official"] = o
+            used.add(j)
+            forced_officials.add(by_slug[slug])
+            matched += 1
     free_toks = [slug_tokens(f["title"] + " " + " ".join(f.get("models", []))) for f in free]
     # Most specific official titles first (multi-performer scenes need the right copy).
     order = sorted(range(len(official)), key=lambda i: -sum(len(g) for g in performer_groups(official[i]["title"])))
     for idx in order:
+        if idx in forced_officials:
+            continue
         o = official[idx]
         groups = performer_groups(o["title"])
         if not groups:
             continue
-        best, best_score = None, (0, 0, 0, 0)
+        best, best_score = None, (0, 0)
         for j, f in enumerate(free):
             if j in used:
                 continue
             hit_groups, hit_tokens = group_hits(groups, free_toks[j])
             if hit_groups == 0:
                 continue
-            # Prefer a copy that covers every performer, then more name tokens, then one that
-            # does not drag in extra performers (an "Abbie Sykes & Backdoorgf" bundle must not
-            # stand in for the solo "Abby Sykes" scene), then the longer copy.
-            used_toks = matched_free_tokens(groups, free_toks[j])
-            extra = len([t for t in free_toks[j] if t not in used_toks and t not in EXTRA_NAME_STOP])
-            score = (hit_groups, hit_tokens, -extra, f["dur"])
-            if score > best_score:
+            # Prefer a copy that covers every performer, then more name tokens, then longer.
+            score = (hit_groups, hit_tokens)
+            if score > best_score or (score == best_score and best is not None and f["dur"] > free[best]["dur"]):
                 best, best_score = j, score
         if best is None:
             continue

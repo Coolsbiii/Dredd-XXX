@@ -17,7 +17,7 @@ Plain static site, no build step:
   - `hooporn.com/studio/dredd` — DREDD studio channel (403 videos, watch page carries the vid.hooporn.com iframe) + performer-name fallback search
   - `trahkino.cc` — Dredd OnlyFans reposts (search `dreddxxx`, `/embed/<id>` player), incl. the Abbie Sykes, Maddie Wren and Ana Lingus scenes
   - `porntrex.com` — Dredd model page (embed players)
-  - `scrape/extras.json` — hand-verified full-length mirrors the crawls cannot reach (e.g. Gem Jewels & Dredd)
+  - `scrape/extras.json` — hand-verified full-length mirrors the crawls cannot reach, and pinned official matches (Gem Jewels & Dredd; the 38:53 Abbie Sykes solo scene instead of the Backdoorgf threesome)
   - No duplicates (exact title signature, or runtime within 20 s with ≥50% shared title words; unique routes for every scene; official reposts of the same title merged) and no compilations (best-of/collections/volumes dropped); every scene ≥ 20 min
   - Official matching tolerates performer-name typos and variants (`Abbie`/`Abby`, `Ari`/`Aria`, `Annalingus` for `Ana Lingus`)
 
