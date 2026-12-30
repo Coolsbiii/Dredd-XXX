@@ -233,24 +233,20 @@ def fetch_official_scenes(categories, pornstars):
 
 
 def fetch_home_assets():
-    """Hero slider videos and CTA band backgrounds from the official homepage HTML."""
+    """Hero slider videos from the official homepage HTML (RevSlider data-mp4 attrs)."""
     body = http_get(SITE + "/")
     out = {"hero": [], "cta": []}
     if not body:
         return out
-    vids = re.findall(r'https://officialdreddxxx\.com/wp-content/uploads/[^"\'\s<>]+\.(?:mp4|webm)', body)
+    vids = re.findall(r'(?:https?:)?//officialdreddxxx\.com/wp-content/uploads/[^"\'\s<>]+\.(?:mp4|webm)', body)
     seen = set()
     for v in vids:
+        if v.startswith("//"):
+            v = "https:" + v
         if v not in seen and "trailer" not in v.lower():
             seen.add(v)
             out["hero"].append(v)
-    imgs = re.findall(r'https://officialdreddxxx\.com/wp-content/uploads/[^"\'\s<>]+\.(?:jpg|jpeg|png|webp)', body)
-    for i in imgs:
-        low = i.lower()
-        if ("cta" in low or "gaping" in low) and i not in out["cta"]:
-            out["cta"].append(i)
     out["hero"] = out["hero"][:5]
-    out["cta"] = out["cta"][:2]
     print(f"home assets: hero {len(out['hero'])}, cta {len(out['cta'])}", flush=True)
     return out
 
@@ -440,6 +436,34 @@ def match_official(official, free):
     return matched
 
 
+def fallback_search(o, existing_ids):
+    """Search fullporner by this official scene's performer name for a DREDD full copy."""
+    groups = performer_groups(o["title"])
+    if not groups:
+        return None
+    url = "https://fullporner.com/search?q=" + urllib.parse.quote(o["title"])
+    body = http_get(url, timeout=25, tries=1)
+    if not body:
+        return None
+    for it in parse_fullporner_listing(body):
+        if it["id"] in existing_ids or it["dur"] < MIN_FULL_SEC:
+            continue
+        hay_raw = it.get("tag", "") + " " + " ".join(it.get("models", [])) + " " + it["title"]
+        if "dredd" not in hay_raw.lower():
+            continue
+        hay = " " + " ".join(slug_tokens(it["title"] + " " + " ".join(it.get("models", [])))) + " "
+        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+            continue
+        p = fullporner_player(it["id"])
+        if not p:
+            continue
+        it["source"] = "fullporner"
+        it["play"] = {"kind": "iframe", "url": p, "page": it["url"]}
+        it["official"] = o
+        return it
+    return None
+
+
 def keyword_categories(title, official_cat_names):
     """Keyword categories for scenes that have no official taxonomy terms."""
     t = " " + title.lower() + " "
@@ -487,7 +511,33 @@ def main():
     free = list(by_key.values())
     print(f"free full-length candidates: {len(free)}", flush=True)
 
-    matched = match_official(official, free)
+    match_official(official, free)
+
+    # Fallback: unmatched official scenes get a fullporner title search by performer name.
+    matched_links = {s["official"]["link"] for s in free if s.get("official")}
+    todo = [o for o in official if not o.get("upcoming") and o["link"] not in matched_links][:150]
+    print(f"== fallback search for {len(todo)} unmatched official scenes ==", flush=True)
+    report(f"fallback search: {len(todo)}")
+    existing_ids = {f["id"] for f in free}
+    found = []
+    if todo:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+            futs = {ex.submit(fallback_search, o, existing_ids): o for o in todo}
+            for fut in concurrent.futures.as_completed(futs):
+                o = futs[fut]
+                try:
+                    res = fut.result()
+                except Exception:
+                    continue
+                if res:
+                    found.append(res)
+                    existing_ids.add(res["id"])
+                    report(f"fallback hit: {o['title']}")
+    if found:
+        free += found
+    matched = sum(1 for f in free if f.get("official"))
+    print(f"fallback found {len(found)}; matched official scenes: {matched}/{len(official)}", flush=True)
+    report(f"fallback found: {len(found)}")
 
     # Official taxonomy name -> slug lookup so both sources share category slugs.
     official_names = {}
