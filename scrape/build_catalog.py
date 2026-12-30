@@ -652,6 +652,30 @@ def fallback_search(o, existing_ids):
     return None
 
 
+def fallback_fpo(o, existing_ids):
+    """Search fpo.xxx by performer name + dredd for a full copy of an official scene."""
+    groups = performer_groups(o["title"])
+    if not groups:
+        return None
+    url = "https://www.fpo.xxx/search/" + urllib.parse.quote(o["title"] + " dredd") + "/"
+    body = http_get(url, timeout=25, tries=1)
+    if not body:
+        return None
+    for it in parse_fpo_listing(body):
+        if it["id"] in existing_ids or it["dur"] < MIN_FULL_SEC:
+            continue
+        if "dredd" not in it["title"].lower():
+            continue
+        hay = " " + " ".join(slug_tokens(it["title"])) + " "
+        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+            continue
+        it["source"] = "fpo"
+        it["play"] = {"kind": "iframe", "url": f"https://www.fpo.xxx/embed/{it['id']}/", "page": it["url"]}
+        it["official"] = o
+        return it
+    return None
+
+
 def keyword_categories(title, official_cat_names):
     """Keyword categories for scenes that have no official taxonomy terms."""
     t = " " + title.lower() + " "
@@ -725,17 +749,22 @@ def main():
     found = []
     if todo:
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-            futs = {ex.submit(fallback_search, o, existing_ids): o for o in todo}
+            futs = {}
+            for o in todo:
+                futs[ex.submit(fallback_search, o, existing_ids)] = o
+                futs[ex.submit(fallback_fpo, o, existing_ids)] = o
+            hit_links = set()
             for fut in concurrent.futures.as_completed(futs):
                 o = futs[fut]
                 try:
                     res = fut.result()
                 except Exception:
                     continue
-                if res:
+                if res and o["link"] not in hit_links:
+                    hit_links.add(o["link"])
                     found.append(res)
                     existing_ids.add(res["id"])
-                    report(f"fallback hit: {o['title']}")
+                    report(f"fallback hit: {o['title']} ({res['source']})")
     if found:
         for f in found:
             if not COMPILATION_RE.search(f.get("title") or ""):
