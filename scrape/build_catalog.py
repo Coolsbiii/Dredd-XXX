@@ -32,6 +32,16 @@ MIN_FULL_SEC = 20 * 60
 MAX_OFFICIAL_PAGES = 4
 MAX_FULLPORNER_PAGES = 20
 MAX_PORNTRex_PAGES = 6
+MAX_FPO_PAGES = 40
+
+# Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
+COMPILATION_RE = re.compile(
+    r"\b(compilation|compilations|best[ -]?of|collection|anthology|mega ?pack|marathon|mixtape"
+    r"|vol\.? ?\d|volume ?\d|scenes? ?\d+ ?- ?\d+)\b",
+    re.I,
+)
+# Mirror preference when the same scene exists on several sites.
+SOURCE_RANK = {"fullporner": 3, "fpo": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -378,7 +388,113 @@ def fetch_porntrex_dredd():
     return out
 
 
+# --------------------------------------------------------------------------- fpo.xxx
+
+def parse_fpo_listing(body):
+    items = []
+    for block in re.split(r'<div class="item\s*">', body)[1:]:
+        b = block[:4000]
+        m = re.search(r'href="(https://www\.fpo\.xxx/video/(\d+)/[^"]*)"', b)
+        if not m:
+            continue
+        m_title = re.search(r'title="([^"]*)"', b)
+        m_thumb = re.search(r'data-original="([^"]+)"', b)
+        m_dur = re.search(r'<span class="duration">([^<]+)</span>', b)
+        items.append({
+            "id": m.group(2),
+            "url": m.group(1),
+            "title": clean_text(m_title.group(1)) if m_title else "",
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": m_thumb.group(1) if m_thumb else "",
+            "models": ["Dredd"],
+            "tag": "DREDD",
+        })
+    return items
+
+
+def fetch_fpo_dredd():
+    """fpo.xxx's Dredd model page (KVS: /video/<id>/ pages, /embed/<id>/ iframe player)."""
+    out = []
+    seen = set()
+    for page in range(1, MAX_FPO_PAGES + 1):
+        url = "https://www.fpo.xxx/models/dredd/" + (f"{page}/" if page > 1 else "")
+        body = http_get(url)
+        if not body:
+            break
+        items = parse_fpo_listing(body)
+        new_ids = [it for it in items if it["id"] not in seen]
+        if not items or not new_ids:
+            break
+        for it in items:
+            seen.add(it["id"])
+        fresh = [it for it in new_ids if it["dur"] >= MIN_FULL_SEC]
+        for it in fresh:
+            it["source"] = "fpo"
+            it["play"] = {"kind": "iframe", "url": f"https://www.fpo.xxx/embed/{it['id']}/", "page": it["url"]}
+            out.append(it)
+        print(f"fpo dredd page {page}: {len(items)} items ({len(fresh)} kept, total {len(out)})", flush=True)
+        report(f"fpo dredd page {page}: {len(items)} items, {len(fresh)} kept")
+    print(f"fpo dredd: {len(out)} full-length kept", flush=True)
+    return out
+
+
 # --------------------------------------------------------------------------- matching
+
+# Words that never help tell two scenes apart when deduping.
+SIG_STOP = {
+    "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
+    "for", "at", "by", "full", "hd", "4k", "xxx", "porn", "porno", "video", "scene", "part",
+    "new", "official", "dredd", "onlyfans", "dreddxxx", "romp",
+}
+DATE_RE = re.compile(r"\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b|\b\d{1,2}[./]\d{1,2}\b")
+
+
+def scene_tokens(title):
+    t = clean_text(title).lower()
+    t = re.sub(r"[\[(][^\])]*[\])]", " ", t)
+    t = DATE_RE.sub(" ", t)
+    t = re.sub(r"[^a-z0-9]+", " ", t)
+    return {w for w in t.split() if len(w) > 1 and w not in SIG_STOP}
+
+
+def dedupe_free(free):
+    """One copy per scene.
+
+    Exact match on the token signature; or a mirror re-title of the same upload: runtime
+    within 20 s and at least half the title words shared (Jaccard >= 0.5). The better copy
+    (official-matched, then source rank, then longer) wins.
+    """
+    def rank(f):
+        return (1 if f.get("official") else 0, SOURCE_RANK.get(f.get("source"), 0), f["dur"])
+
+    kept = []
+    for f in sorted(free, key=rank, reverse=True):
+        toks = scene_tokens(f["title"])
+        sig = " ".join(sorted(toks))
+        dur = f["dur"]
+        dup = False
+        for k in kept:
+            if sig and k["_sig"] == sig:
+                dup = True
+                break
+            if abs(k["dur"] - dur) <= 20 and toks and k["_toks"]:
+                inter = len(toks & k["_toks"])
+                union = len(toks | k["_toks"])
+                if union and inter / union >= 0.5:
+                    dup = True
+                    break
+        if dup:
+            continue
+        f["_toks"] = toks
+        f["_sig"] = sig
+        kept.append(f)
+    for k in kept:
+        k.pop("_toks", None)
+        k.pop("_sig", None)
+    return kept
+
+
+# --------------------------------------------------------------------------- matching (official)
 
 def performer_groups(title):
     """Performer name token groups from an official scene title ("A and B" / "A & B")."""
@@ -498,15 +614,25 @@ def main():
         free += fetch_porntrex_dredd()
     except Exception as e:
         print(f"  ! porntrex failed: {e}", flush=True)
+    print("== free: fpo Dredd ==", flush=True)
+    try:
+        free += fetch_fpo_dredd()
+    except Exception as e:
+        print(f"  ! fpo failed: {e}", flush=True)
 
-    # Dedupe free copies by sorted title tokens, keeping the longer / iframe copy.
-    by_key = {}
-    for f in free:
-        key = " ".join(sorted(slug_tokens(f["title"]))) or f["id"]
-        cur = by_key.get(key)
-        if cur is None or f["dur"] > cur["dur"]:
-            by_key[key] = f
-    free = list(by_key.values())
+    # No compilations: drop best-ofs, collections and volumes.
+    before = len(free)
+    free = [f for f in free if not COMPILATION_RE.search(f.get("title") or "")]
+    dropped_comp = before - len(free)
+    print(f"compilations dropped: {dropped_comp}", flush=True)
+    report(f"compilations dropped: {dropped_comp}")
+
+    # No duplicates: one copy per scene (signature or runtime + token similarity).
+    before = len(free)
+    free = dedupe_free(free)
+    dupes_removed = before - len(free)
+    print(f"duplicates removed: {dupes_removed} ({before} -> {len(free)})", flush=True)
+    report(f"duplicates removed: {dupes_removed} ({before} -> {len(free)})")
     print(f"free full-length candidates: {len(free)}", flush=True)
 
     match_official(official, free)
@@ -532,7 +658,9 @@ def main():
                     existing_ids.add(res["id"])
                     report(f"fallback hit: {o['title']}")
     if found:
-        free += found
+        for f in found:
+            if not COMPILATION_RE.search(f.get("title") or ""):
+                free.append(f)
     matched = sum(1 for f in free if f.get("official"))
     print(f"fallback found {len(found)}; matched official scenes: {matched}/{len(official)}", flush=True)
     report(f"fallback found: {len(found)}")
@@ -570,7 +698,7 @@ def main():
             thumb = f.get("thumb", "")
             official_id = ""
             official_link = ""
-        key = " ".join(sorted(slug_tokens(title)))
+        key = ("o:" + official_id) if o else (" ".join(sorted(scene_tokens(title))) or f["id"])
         if key in seen_keys:
             continue
         seen_keys.add(key)
@@ -648,6 +776,8 @@ def main():
             "scenes": len(scenes),
             "categories": len(cat_index),
             "pornstars": len(star_index),
+            "duplicatesRemoved": dupes_removed,
+            "compilationsDropped": dropped_comp,
         },
         "hero": home_assets["hero"],
         "ctaBg": home_assets["cta"],
