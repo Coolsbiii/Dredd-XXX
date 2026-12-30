@@ -34,6 +34,7 @@ MAX_FULLPORNER_PAGES = 20
 MAX_PORNTRex_PAGES = 6
 MAX_FPO_PAGES = 40
 MAX_BUBBLECUM_PAGES = 10
+MAX_VIRAL_PAGES = 20
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
@@ -42,7 +43,7 @@ COMPILATION_RE = re.compile(
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
-SOURCE_RANK = {"fullporner": 4, "fpo": 3, "bubblecum": 2, "porntrex": 1}
+SOURCE_RANK = {"fullporner": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -514,6 +515,54 @@ def fetch_bubblecum_dredd():
     return out
 
 
+# --------------------------------------------------------------------------- viralxxxporn.com
+
+def parse_viral_listing(body):
+    items = []
+    parts = re.split(r'<a class="vx-media" href="(https://viralxxxporn\.com/video/(\d+)/[^"]+)" title="([^"]*)"', body)
+    # re.split with 3 groups -> [pre, url, id, title, tail, url, id, title, ...]
+    for i in range(1, len(parts) - 3, 4):
+        url, vid, title = parts[i], parts[i + 1], parts[i + 2]
+        b = parts[i + 3][:4000]
+        m_thumb = re.search(r'data-original="([^"]+)"', b)
+        m_dur = re.search(r'<div class="vx-duration">([^<]+)</div>', b)
+        items.append({
+            "id": vid,
+            "url": url,
+            "title": clean_text(title),
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": m_thumb.group(1) if m_thumb else "",
+            "models": ["Dredd"],
+            "tag": "DREDD",
+        })
+    return items
+
+
+def fetch_viral_dredd():
+    out = []
+    seen = set()
+    for page in range(1, MAX_VIRAL_PAGES + 1):
+        url = "https://viralxxxporn.com/models/dredd/" + (f"{page}/" if page > 1 else "")
+        body = http_get(url)
+        if not body:
+            break
+        items = parse_viral_listing(body)
+        new_ids = [it for it in items if it["id"] not in seen]
+        if not items or not new_ids:
+            break
+        for it in items:
+            seen.add(it["id"])
+        fresh = [it for it in new_ids if it["dur"] >= MIN_FULL_SEC]
+        for it in fresh:
+            it["source"] = "viral"
+            it["play"] = {"kind": "iframe", "url": f"https://viralxxxporn.com/embed/{it['id']}/", "page": it["url"]}
+            out.append(it)
+        print(f"viral dredd page {page}: {len(items)} items ({len(fresh)} kept, total {len(out)})", flush=True)
+        report(f"viral dredd page {page}: {len(items)} items, {len(fresh)} kept")
+    print(f"viral dredd: {len(out)} full-length kept", flush=True)
+    return out
+
+
 # --------------------------------------------------------------------------- matching
 SIG_STOP = {
     "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
@@ -722,6 +771,11 @@ def main():
         free += fetch_bubblecum_dredd()
     except Exception as e:
         print(f"  ! bubblecum failed: {e}", flush=True)
+    print("== free: viralxxxporn Dredd ==", flush=True)
+    try:
+        free += fetch_viral_dredd()
+    except Exception as e:
+        print(f"  ! viral failed: {e}", flush=True)
 
     # No compilations: drop best-ofs, collections and volumes.
     before = len(free)
