@@ -966,11 +966,18 @@ def name_tokens(name):
 
 
 def pretty_name(name):
-    """Display spelling for a performer name; mirror sites send all-lowercase names."""
+    """Display spelling for a performer name; mirror sites send all-lowercase names and the
+    official site occasionally slips one lowercase word into a title ("Jennifer white")."""
     name = re.sub(r"\s+", " ", clean_text(name or "")).strip()
-    if not name or name != name.lower():
-        return name
-    return re.sub(r"[a-z0-9']+", lambda m: m.group(0)[:1].upper() + m.group(0)[1:], name)
+    if not name:
+        return ""
+    small = {"the", "of", "de", "la", "le", "van", "von", "da", "di"}
+    out = []
+    for w in name.split(" "):
+        if len(w) > 1 and w == w.lower() and w not in small:
+            w = w[:1].upper() + w[1:]
+        out.append(w)
+    return " ".join(out)
 
 
 class PerformerBook:
