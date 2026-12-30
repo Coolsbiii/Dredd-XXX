@@ -1033,6 +1033,45 @@ class PerformerBook:
         return e
 
 
+def title_performer_slugs(title, matcher):
+    """Known multi-word performers named in a mirror scene title (mirrors omit the model list
+    for most uploads, but the title still carries the star's name, sometimes typo'd)."""
+    toks = re.findall(r"[a-z0-9]+", clean_text(title or "").lower())
+    n = len(toks)
+    out = []
+    for e in matcher:
+        et = e["toks"]
+        m = len(et)
+        if m == 1:
+            # Run-together alias ("Shinratensei" in a title that says "Shinra Tensei").
+            if len(et[0]) < 7:
+                continue
+            for i in range(n - 1):
+                for span in (2, 3):
+                    if i + span > n:
+                        continue
+                    joined = "".join(toks[i:i + span])
+                    if fuzzy_eq(et[0], joined) or fuzzy_eq(name_stem(et[0]), name_stem(joined)):
+                        out.append(e["slug"])
+                        break
+                else:
+                    continue
+                break
+            continue
+        for i in range(0, n - m + 1):
+            ok = True
+            for k in range(m):
+                a, b = et[k], toks[i + k]
+                if a == b or fuzzy_eq(a, b) or fuzzy_eq(name_stem(a), name_stem(b)):
+                    continue
+                ok = False
+                break
+            if ok:
+                out.append(e["slug"])
+                break
+    return out
+
+
 def official_performers(title, tag_names, term_names):
     """Performer display names for an official scene.
 
@@ -1372,6 +1411,16 @@ def main():
                 entries.append(e)
         o["_perf"] = entries
 
+    # Mirror model lists first, so title matching can recognise those performers by name in
+    # other uploads that carry no model list at all.
+    for f in free:
+        if f.get("official"):
+            continue
+        for m in f.get("models", []):
+            if m and clean_text(m).lower() not in PERF_SKIP:
+                book.add_other(m)
+    title_matcher = list(book.entries)
+
     scenes = []
     seen_keys = set()
     for f in free:
@@ -1396,6 +1445,10 @@ def main():
                 if not m or clean_text(m).lower() in PERF_SKIP:
                     continue
                 e = book.add_other(m)
+                if e and e not in picked:
+                    picked.append(e)
+            for pslug in title_performer_slugs(f["title"], title_matcher):
+                e = next((x for x in book.entries if x["slug"] == pslug), None)
                 if e and e not in picked:
                     picked.append(e)
             # Mirror model lists repeat a short alias next to the full name ("Jade, Jade
