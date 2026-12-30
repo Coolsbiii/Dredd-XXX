@@ -99,12 +99,12 @@ trahkino dredd page 1: 36 items, 36 new
 trahkino dredd page 2: 36 items, 36 new
 trahkino dredd page 3: 36 items, 36 new
 trahkino dredd page 4: 36 items, 36 new
-curated extras: 1
+curated extras: 2
 compilations dropped: 3
-duplicates removed: 246 (1855 -> 1609)
+duplicates removed: 247 (1856 -> 1609)
 matched official scenes: 172/172
 fallback search: 0
 fallback found: 0
-duplicate sweep: 90 (1609 -> 1519)
-stats: {"officialTotal": 172, "officialMatched": 172, "scenes": 1519, "categories": 44, "pornstars": 290, "duplicatesRemoved": 336, "compilationsDropped": 3}
+duplicate sweep: 119 (1609 -> 1490)
+stats: {"officialTotal": 172, "officialMatched": 168, "scenes": 1490, "categories": 44, "pornstars": 278, "duplicatesRemoved": 366, "compilationsDropped": 3}
 unmatched official: 
