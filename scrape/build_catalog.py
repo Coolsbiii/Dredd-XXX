@@ -36,6 +36,7 @@ MAX_FPO_PAGES = 40
 MAX_BUBBLECUM_PAGES = 10
 MAX_VIRAL_PAGES = 20
 MAX_WATCHPORN_PAGES = 40
+MAX_HOOPORN_PAGES = 30
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
@@ -44,7 +45,7 @@ COMPILATION_RE = re.compile(
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
-SOURCE_RANK = {"fullporner": 6, "watchporn": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
+SOURCE_RANK = {"fullporner": 7, "watchporn": 6, "hooporn": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -611,6 +612,100 @@ def fetch_watchporn_dredd():
     return out
 
 
+# --------------------------------------------------------------------------- hooporn.com
+
+def parse_hooporn_listing(body):
+    """Cards are /watch/<hex> anchors with the alt title, a data-src thumb and a .time div."""
+    items = {}
+    for m in re.finditer(r'href="(/watch/[a-f0-9]+)"', body):
+        path = m.group(1)
+        wid = path.rsplit("/", 1)[-1]
+        window = body[m.end(): m.end() + 800]
+        alt = re.search(r'alt="([^"]{3,200})"', window)
+        txt = re.search(r">([^<]{3,200})</a>", window)
+        dur = re.search(r'class="time">([^<]+)<', window)
+        thumb = re.search(r'data-src="([^"]+)"', window)
+        title = clean_text(alt.group(1)) if alt else (clean_text(txt.group(1)) if txt else "")
+        cur = items.get(wid)
+        thumb_url = thumb.group(1) if thumb else ""
+        if thumb_url.startswith("//"):
+            thumb_url = "https:" + thumb_url
+        if cur is None:
+            items[wid] = {
+                "id": wid,
+                "url": "https://hooporn.com" + path,
+                "title": title,
+                "dur": parse_duration(dur.group(1) if dur else ""),
+                "thumb": thumb_url,
+                "models": ["Dredd"],
+                "tag": "DREDD",
+            }
+        else:
+            if not cur["title"] and title:
+                cur["title"] = title
+            if not cur["dur"] and dur:
+                cur["dur"] = parse_duration(dur.group(1))
+            if not cur["thumb"] and thumb_url:
+                cur["thumb"] = thumb_url
+    return list(items.values())
+
+
+def hooporn_embed(item):
+    """hooporn wraps its player: the watch page carries the vid.hooporn.com iframe."""
+    body = http_get(item["url"], timeout=25, tries=2)
+    if not body:
+        return ""
+    m = re.search(r'<iframe[^>]+src="([^"]+)"', body)
+    if not m:
+        return ""
+    src = m.group(1)
+    if src.startswith("//"):
+        src = "https:" + src
+    return src if ("hooporn" in src or "/embed" in src) else ""
+
+
+def fetch_hooporn_dredd():
+    listed = {}
+    for page in range(1, MAX_HOOPORN_PAGES + 1):
+        base = "https://hooporn.com/studio/dredd"
+        urls = [base] if page == 1 else [base + f"?page={page}", base + f"/{page}", base + f"/page/{page}"]
+        items = []
+        for url in urls:
+            body = http_get(url)
+            if not body:
+                continue
+            items = parse_hooporn_listing(body)
+            if items:
+                break
+        fresh = [it for it in items if it["id"] not in listed]
+        for it in fresh:
+            listed[it["id"]] = it
+        print(f"hooporn dredd page {page}: {len(items)} items ({len(fresh)} new, total {len(listed)})", flush=True)
+        report(f"hooporn dredd page {page}: {len(items)} items, {len(fresh)} new")
+        if not items or not fresh:
+            break
+    keep = [it for it in listed.values() if it["dur"] >= MIN_FULL_SEC]
+    embeds = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        futs = {ex.submit(hooporn_embed, it): it["id"] for it in keep}
+        for fut in concurrent.futures.as_completed(futs):
+            sid = futs[fut]
+            try:
+                embeds[sid] = fut.result()
+            except Exception as e:
+                print(f"  ! hooporn embed {sid}: {e}", flush=True)
+    out = []
+    for it in keep:
+        e = embeds.get(it["id"], "")
+        if not e:
+            continue
+        it["source"] = "hooporn"
+        it["play"] = {"kind": "iframe", "url": e, "page": it["url"]}
+        out.append(it)
+    print(f"hooporn dredd: {len(out)} playable of {len(listed)} listed", flush=True)
+    return out
+
+
 # --------------------------------------------------------------------------- matching
 SIG_STOP = {
     "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
@@ -825,6 +920,32 @@ def fallback_watchporn(o, existing_ids):
     return None
 
 
+def fallback_hooporn(o, existing_ids):
+    """Search hooporn.com by performer name + dredd for a full copy of an official scene."""
+    groups = performer_groups(o["title"])
+    if not groups:
+        return None
+    url = "https://hooporn.com/search?q=" + urllib.parse.quote(o["title"] + " dredd")
+    body = http_get(url, timeout=25, tries=1)
+    if not body:
+        return None
+    for it in parse_hooporn_listing(body):
+        if it["id"] in existing_ids or it["dur"] < MIN_FULL_SEC:
+            continue
+        if "dredd" not in it["title"].lower():
+            continue
+        if not name_match(groups, slug_tokens(it["title"])):
+            continue
+        e = hooporn_embed(it)
+        if not e:
+            continue
+        it["source"] = "hooporn"
+        it["play"] = {"kind": "iframe", "url": e, "page": it["url"]}
+        it["official"] = o
+        return it
+    return None
+
+
 def keyword_categories(title, official_cat_names):
     """Keyword categories for scenes that have no official taxonomy terms."""
     t = " " + title.lower() + " "
@@ -881,6 +1002,11 @@ def main():
         free += fetch_watchporn_dredd()
     except Exception as e:
         print(f"  ! watchporn failed: {e}", flush=True)
+    print("== free: hooporn Dredd ==", flush=True)
+    try:
+        free += fetch_hooporn_dredd()
+    except Exception as e:
+        print(f"  ! hooporn failed: {e}", flush=True)
 
     # No compilations: drop best-ofs, collections and volumes.
     before = len(free)
@@ -913,6 +1039,7 @@ def main():
                 futs[ex.submit(fallback_search, o, existing_ids)] = o
                 futs[ex.submit(fallback_fpo, o, existing_ids)] = o
                 futs[ex.submit(fallback_watchporn, o, existing_ids)] = o
+                futs[ex.submit(fallback_hooporn, o, existing_ids)] = o
             hit_links = set()
             for fut in concurrent.futures.as_completed(futs):
                 o = futs[fut]
