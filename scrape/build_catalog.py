@@ -33,6 +33,7 @@ MAX_OFFICIAL_PAGES = 4
 MAX_FULLPORNER_PAGES = 20
 MAX_PORNTRex_PAGES = 6
 MAX_FPO_PAGES = 40
+MAX_BUBBLECUM_PAGES = 10
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
@@ -41,7 +42,7 @@ COMPILATION_RE = re.compile(
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
-SOURCE_RANK = {"fullporner": 3, "fpo": 2, "porntrex": 1}
+SOURCE_RANK = {"fullporner": 4, "fpo": 3, "bubblecum": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -438,9 +439,82 @@ def fetch_fpo_dredd():
     return out
 
 
-# --------------------------------------------------------------------------- matching
+# --------------------------------------------------------------------------- bubblecum.to
 
-# Words that never help tell two scenes apart when deduping.
+def parse_bubblecum_listing(body):
+    items = []
+    parts = re.split(r'<a class="card" href="(https://www\.bubblecum\.to/video/[^"]+)"', body)[1:]
+    for i in range(0, len(parts) - 1, 2):
+        url = parts[i]
+        b = parts[i + 1][:4000]
+        m_title = re.search(r'title="([^"]*)"', b)
+        m_thumb = re.search(r'data-original="([^"]+)"', b)
+        m_dur = re.search(r'<div class="sticky">([^<]+)</div>', b)
+        slug = url.rstrip("/").rsplit("/", 1)[-1]
+        items.append({
+            "id": slug,
+            "url": url,
+            "title": clean_text(m_title.group(1)) if m_title else "",
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": m_thumb.group(1) if m_thumb else "",
+            "models": ["Dredd"],
+            "tag": "DREDD",
+        })
+    return items
+
+
+def bubblecum_embed(item):
+    """The embed needs the numeric video id, which only the watch page carries."""
+    body = http_get(item["url"], timeout=25, tries=2)
+    if not body:
+        return ""
+    m = re.search(r"video_id:\s*'(\d+)'", body)
+    return f"https://www.bubblecum.to/embed/{m.group(1)}" if m else ""
+
+
+def fetch_bubblecum_dredd():
+    listed = []
+    seen = set()
+    for page in range(1, MAX_BUBBLECUM_PAGES + 1):
+        base = "https://www.bubblecum.to/models/dredd/"
+        url = base if page == 1 else base + f"{page}/"
+        body = http_get(url)
+        if not body and page > 1:
+            body = http_get(base + f"?page={page}")
+        if not body:
+            break
+        items = parse_bubblecum_listing(body)
+        fresh = [it for it in items if it["id"] not in seen]
+        for it in fresh:
+            seen.add(it["id"])
+            listed.append(it)
+        print(f"bubblecum dredd page {page}: {len(items)} items ({len(fresh)} new, total {len(listed)})", flush=True)
+        report(f"bubblecum dredd page {page}: {len(items)} items, {len(fresh)} new")
+        if not items or not fresh:
+            break
+    keep = [it for it in listed if it["dur"] >= MIN_FULL_SEC]
+    embeds = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        futs = {ex.submit(bubblecum_embed, it): it["id"] for it in keep}
+        for fut in concurrent.futures.as_completed(futs):
+            sid = futs[fut]
+            try:
+                embeds[sid] = fut.result()
+            except Exception as e:
+                print(f"  ! bubblecum embed {sid}: {e}", flush=True)
+    out = []
+    for it in keep:
+        e = embeds.get(it["id"], "")
+        if not e:
+            continue
+        it["source"] = "bubblecum"
+        it["play"] = {"kind": "iframe", "url": e, "page": it["url"]}
+        out.append(it)
+    print(f"bubblecum dredd: {len(out)} playable of {len(listed)} listed", flush=True)
+    return out
+
+
+# --------------------------------------------------------------------------- matching
 SIG_STOP = {
     "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
     "for", "at", "by", "full", "hd", "4k", "xxx", "porn", "porno", "video", "scene", "part",
@@ -619,6 +693,11 @@ def main():
         free += fetch_fpo_dredd()
     except Exception as e:
         print(f"  ! fpo failed: {e}", flush=True)
+    print("== free: bubblecum Dredd ==", flush=True)
+    try:
+        free += fetch_bubblecum_dredd()
+    except Exception as e:
+        print(f"  ! bubblecum failed: {e}", flush=True)
 
     # No compilations: drop best-ofs, collections and volumes.
     before = len(free)
