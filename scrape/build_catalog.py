@@ -858,6 +858,12 @@ def final_dedupe(scenes):
         dup = False
         for k in kept:
             if s.get("official") and k.get("official"):
+                # The official site itself re-posts a scene under the same title a second time
+                # ("Chloe Amour" 2025 and 2026, "Summer Vixen", "Gia Derza"); keep one row, never
+                # a distinct scene.
+                if toks and toks == k["_toks"] and abs(k["dur"] - s["dur"]) <= 15:
+                    dup = True
+                    break
                 continue
             if abs(k["dur"] - s["dur"]) <= 4 and toks and k["_toks"]:
                 inter_set = toks & k["_toks"]
@@ -932,6 +938,26 @@ def token_hit(w, toks):
     return False
 
 
+def matched_free_tokens(groups, toks):
+    """The scene-title tokens that actually belong to the official performers."""
+    used = set()
+    for g in groups:
+        for w in g:
+            for t in toks:
+                if fuzzy_eq(w, t) or fuzzy_eq(name_stem(w), name_stem(t)):
+                    used.add(t)
+            if len(w) >= 6:
+                for a in toks:
+                    for b in toks:
+                        if a != b and fuzzy_eq(w, a + b):
+                            used.add(a)
+                            used.add(b)
+    return used
+
+
+EXTRA_NAME_STOP = {"onlyfans", "dreddxxx", "x", "romp", "fans", "only"}
+
+
 def group_hits(groups, toks):
     """(performer groups fully found, name tokens matched) inside a scene's token set."""
     hit_groups = 0
@@ -960,16 +986,20 @@ def match_official(official, free):
         groups = performer_groups(o["title"])
         if not groups:
             continue
-        best, best_score = None, (0, 0)
+        best, best_score = None, (0, 0, 0, 0)
         for j, f in enumerate(free):
             if j in used:
                 continue
             hit_groups, hit_tokens = group_hits(groups, free_toks[j])
             if hit_groups == 0:
                 continue
-            # Prefer a copy that covers every performer, then more name tokens, then longer.
-            score = (hit_groups, hit_tokens)
-            if score > best_score or (score == best_score and best is not None and f["dur"] > free[best]["dur"]):
+            # Prefer a copy that covers every performer, then more name tokens, then one that
+            # does not drag in extra performers (an "Abbie Sykes & Backdoorgf" bundle must not
+            # stand in for the solo "Abby Sykes" scene), then the longer copy.
+            used_toks = matched_free_tokens(groups, free_toks[j])
+            extra = len([t for t in free_toks[j] if t not in used_toks and t not in EXTRA_NAME_STOP])
+            score = (hit_groups, hit_tokens, -extra, f["dur"])
+            if score > best_score:
                 best, best_score = j, score
         if best is None:
             continue
@@ -1208,6 +1238,7 @@ def main():
     matched = sum(1 for f in free if f.get("official"))
     print(f"fallback found {len(found)}; matched official scenes: {matched}/{len(official)}", flush=True)
     report(f"fallback found: {len(found)}")
+    matched_links = {f["official"]["link"] for f in free if f.get("official")}
 
     # Official taxonomy name -> slug lookup so both sources share category slugs.
     official_names = {}
@@ -1275,6 +1306,16 @@ def main():
     rest = [s for s in scenes if not s["official"]]
     rest.sort(key=lambda s: -s["dur"])
     scenes = offs + rest
+    # Every scene needs its own route: suffix repeated slugs ("bbc" -> "bbc-2").
+    taken_slugs = set()
+    for s in scenes:
+        base = s["slug"] or s["id"]
+        slug, k = base, 2
+        while slug in taken_slugs:
+            slug = f"{base}-{k}"
+            k += 1
+        taken_slugs.add(slug)
+        s["slug"] = slug
     for i, s in enumerate(scenes):
         s["n"] = i + 1
 
@@ -1317,13 +1358,13 @@ def main():
     star_index.sort(key=lambda p: -p["count"])
 
     upcoming = [o for o in official if o.get("upcoming")]
-    unmatched = [o for o in official if not any(s.get("official") and s["officialUrl"] == o["link"] for s in scenes)]
+    unmatched = [o for o in official if o["link"] not in matched_links]
 
     out = {
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "stats": {
             "officialTotal": len(official),
-            "officialMatched": matched,
+            "officialMatched": sum(1 for s in scenes if s["official"]),
             "scenes": len(scenes),
             "categories": len(cat_index),
             "pornstars": len(star_index),
