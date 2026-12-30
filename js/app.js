@@ -189,7 +189,7 @@
       v.load();
       var p = v.play();
       if (p && p.catch) p.catch(function () {});
-    }, 7000);
+    }, 18000);
   }
 
   function viewScene(slug) {
