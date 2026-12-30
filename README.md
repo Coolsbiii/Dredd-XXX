@@ -20,6 +20,7 @@ Plain static site, no build step:
   - `scrape/extras.json` — hand-verified full-length mirrors the crawls cannot reach, and pinned official matches (Gem Jewels & Dredd; the 38:53 Abbie Sykes solo scene instead of the Backdoorgf threesome)
   - No duplicates (exact title signature, or runtime within 20 s with ≥50% shared title words; unique routes for every scene; official reposts of the same title merged) and no compilations (best-of/collections/volumes dropped); every scene ≥ 20 min
   - Official matching tolerates performer-name typos and variants (`Abbie`/`Abby`, `Ari`/`Aria`, `Annalingus` for `Ana Lingus`)
+  - Performers: canonical registry built from official scene titles (the WP `pornstar` tags misspell or point at the wrong person, e.g. UWUTOFU on six recent scenes); mirror model names fold into the canonical star so every performer page lists only scenes they are in, with a searchable directory at `#/performers`
 
 A GitHub Actions workflow (`.github/workflows/scrape.yml`) re-runs the crawl on push to `scrape/**`, on demand, and daily, then commits the refreshed catalogue.
 

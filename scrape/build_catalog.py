@@ -955,6 +955,122 @@ def name_match(groups, toks):
     return all(token_hit(w, toks) for g in groups for w in g)
 
 
+# --------------------------------------------------------------------------- performers
+
+PERF_DESCRIPTOR = {"anal", "scene", "video", "xxx", "porn", "part", "upcoming", "round"}
+PERF_SKIP = {"dredd", "dreddxxx", "dredd xxx", "onlyfans", "officialdreddxxx"}
+
+
+def name_tokens(name):
+    return re.findall(r"[a-z0-9]+", clean_text(name or "").lower())
+
+
+def pretty_name(name):
+    """Display spelling for a performer name; mirror sites send all-lowercase names."""
+    name = re.sub(r"\s+", " ", clean_text(name or "")).strip()
+    if not name or name != name.lower():
+        return name
+    return re.sub(r"[a-z0-9']+", lambda m: m.group(0)[:1].upper() + m.group(0)[1:], name)
+
+
+class PerformerBook:
+    """One canonical performer entry per person. Official titles define the canonical spelling;
+    mirror model names (lower-case or typo'd) fold into it by token match."""
+
+    def __init__(self):
+        self.entries = []
+
+    def _find(self, toks, strict):
+        for e in self.entries:
+            if e["toks"] == toks:
+                return e
+        if not toks:
+            return None
+        for e in self.entries:
+            if len(e["toks"]) != len(toks):
+                continue
+            ok = True
+            for i, (a, b) in enumerate(zip(e["toks"], toks)):
+                if a == b:
+                    continue
+                last = i == len(toks) - 1
+                if strict:
+                    similar = fuzzy_eq(a, b) and (min(len(a), len(b)) >= 5 or (last and min(len(a), len(b)) >= 4))
+                else:
+                    similar = fuzzy_eq(a, b) or fuzzy_eq(name_stem(a), name_stem(b))
+                if not similar:
+                    ok = False
+                    break
+            if ok:
+                return e
+        return None
+
+    def add_official(self, name):
+        toks = name_tokens(name)
+        if not toks:
+            return None
+        e = self._find(toks, strict=True)
+        if e is None:
+            e = {"name": name, "slug": "-".join(toks), "toks": toks}
+            self.entries.append(e)
+        return e
+
+    def add_other(self, name):
+        raw = pretty_name(name)
+        toks = name_tokens(raw)
+        if not toks:
+            return None
+        e = self._find(toks, strict=False)
+        if e is None:
+            e = {"name": raw, "slug": "-".join(toks), "toks": toks}
+            self.entries.append(e)
+        return e
+
+
+def official_performers(title, tag_names, term_names):
+    """Performer display names for an official scene.
+
+    Official titles are the performer line ("Maddie Wren and Iris Leon", "Annalingus Anal").
+    The WP `pornstar` tags are unreliable (recent scenes are all tagged UWUTOFU, one is tagged
+    Martina Smeraldi for Mei Cornejo, Willow Ryder sits under Diana Lawrence), so tags are only
+    used to expand a one-word title part ("Kimmy and Lulu" -> Kimmy Kim / Lulu Chu).
+    """
+    out = []
+    parts = [p.strip(" -–—") for p in re.split(r"\s*(?:&|,|\+|\band\b)\s*", clean_text(title or ""), flags=re.I)]
+    for part in parts:
+        toks = name_tokens(part)
+        if not toks:
+            continue
+        chosen = part
+        best_len = 0
+        for tname in list(term_names) + list(tag_names):
+            ttoks = name_tokens(tname)
+            if not ttoks or len(ttoks) <= best_len:
+                continue
+            if all(any(fuzzy_eq(w, x) for x in toks) for w in ttoks):
+                left = [x for x in toks if not any(fuzzy_eq(w, x) for w in ttoks)]
+                if all(x in PERF_DESCRIPTOR or len(x) < 2 for x in left):
+                    best_len = len(ttoks)
+                    chosen = tname if left else part
+        ctoks = name_tokens(chosen)
+        for t in tag_names:
+            ttoks = name_tokens(t)
+            if len(ttoks) > len(ctoks) and ctoks and ttoks[:len(ctoks)] == ctoks:
+                chosen = pretty_name(t)
+                break
+        chosen = re.sub(r"\s+(anal|scene|video)$", "", pretty_name(chosen), flags=re.I).strip()
+        if chosen and chosen.lower() not in PERF_SKIP:
+            out.append(chosen)
+    # De-dupe within a scene while keeping order.
+    seen, uniq = set(), []
+    for n in out:
+        k = " ".join(name_tokens(n))
+        if k and k not in seen:
+            seen.add(k)
+            uniq.append(n)
+    return uniq
+
+
 def match_official(official, free):
     """Greedy match of official scenes to free full-length copies by performer name."""
     used = set()
@@ -1237,13 +1353,26 @@ def main():
         official_names[(c["slug"] or c["name"].lower().replace(" ", "-"))] = c
         official_names[c["name"].lower()] = c
 
+    # Canonical performer registry: official titles first (newest wins the spelling), then mirror
+    # model names folded in so "lola grant" and "Lola Grant" are one star, not two.
+    book = PerformerBook()
+    term_names = [p["name"] for p in pornstars_tax.values()]
+    for o in sorted(official, key=lambda x: (x.get("date") or ""), reverse=True):
+        tag_names = [s["name"] for s in o.get("pornstars", [])]
+        entries = []
+        for nm in official_performers(o["title"], tag_names, term_names):
+            e = book.add_official(nm)
+            if e and e not in entries:
+                entries.append(e)
+        o["_perf"] = entries
+
     scenes = []
     seen_keys = set()
     for f in free:
         o = f.get("official")
         if o:
             cats = [{"name": c["name"], "slug": c["slug"]} for c in o["categories"]]
-            stars = [{"name": s["name"], "slug": s["slug"]} for s in o["pornstars"]]
+            stars = [{"name": e["name"], "slug": e["slug"]} for e in o.get("_perf", [])]
             title = o["title"]
             slug = o["slug"]
             date = o["date"]
@@ -1256,7 +1385,13 @@ def main():
             for slug in keyword_categories(f["title"], official_names):
                 info = official_names.get(slug) or {"slug": slug, "name": slug.replace("-", " ").title()}
                 cats.append({"name": info["name"], "slug": info["slug"]})
-            stars = [{"name": m, "slug": m.lower().replace(" ", "-")} for m in f.get("models", []) if m.lower() != "dredd"]
+            stars = []
+            for m in f.get("models", []):
+                if not m or clean_text(m).lower() in PERF_SKIP:
+                    continue
+                e = book.add_other(m)
+                if e and all(p["slug"] != e["slug"] for p in stars):
+                    stars.append({"name": e["name"], "slug": e["slug"]})
             title = f["title"]
             slug = "-".join(sorted(slug_tokens(title))[:4]) or f["id"]
             date = ""
@@ -1335,18 +1470,11 @@ def main():
     cat_index.sort(key=lambda c: -c["count"])
 
     star_index = []
-    for cid, p in pornstars_tax.items():
-        n = star_counts.get(p["slug"], 0)
-        if n == 0:
-            continue
-        star_index.append({"slug": p["slug"], "name": p["name"], "count": n,
-                           "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == p["slug"] for x in s["pornstars"])), "")})
+    star_names = {e["slug"]: e["name"] for e in book.entries}
     for slug, n in star_counts.items():
-        if any(p["slug"] == slug for p in star_index):
-            continue
-        star_index.append({"slug": slug, "name": slug.replace("-", " ").title(), "count": n,
+        star_index.append({"slug": slug, "name": star_names.get(slug, slug.replace("-", " ").title()), "count": n,
                            "thumb": next((s["thumb"] for s in scenes if any(x["slug"] == slug for x in s["pornstars"])), "")})
-    star_index.sort(key=lambda p: -p["count"])
+    star_index.sort(key=lambda p: (-p["count"], p["name"].lower()))
 
     upcoming = [o for o in official if o.get("upcoming")]
     unmatched = [o for o in official if o["link"] not in matched_links]
