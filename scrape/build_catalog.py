@@ -1040,6 +1040,134 @@ class PerformerBook:
         return e
 
 
+    def add_mined(self, name):
+        """Add or match a name mined from an obfuscated mirror title. A lone first name
+        resolves to the one roster entry that starts with it ("Lolly" -> Lolly Dames)."""
+        toks = name_tokens(name)
+        if not toks:
+            return None
+        if len(toks) == 1 and len(toks[0]) >= 4:
+            e = self._find(toks, strict=False)
+            if e:
+                return e
+            hits = []
+            for x in self.entries:
+                if not x["toks"]:
+                    continue
+                a = x["toks"][0]
+                if a == toks[0] or fuzzy_eq(a, toks[0]) or fuzzy_eq(name_stem(a), name_stem(toks[0])):
+                    hits.append(x)
+            if len(hits) == 1:
+                return hits[0]
+            if len(hits) > 1:
+                return None  # "Violet" could be Starr or Myers; leave it off this scene
+        return self.add_other(name)
+
+
+# Words that never belong to a performer name in the obfuscated mirror titles (they swap in
+# "ded"/"fredd" for Dredd, "porn"/"xxx"/"hot"/"bbc" over other words, etc.).
+MINE_STOP = {
+    "porn", "porno", "sex", "sexy", "hot", "xxx", "ded", "fredd", "dredd", "dreddxxx", "bbc",
+    "rq", "onlyfans", "only4ans", "video", "full", "romp", "round", "part", "anal", "threesome",
+    "hardcore", "livestream", "stream", "live", "sextape", "vs", "and", "with", "her", "his",
+    "gets", "get", "takes", "take", "took", "share", "shares", "fucks", "fucked", "bangs",
+    "banged", "stretches", "stretched", "gaped", "oils", "by", "from", "for", "the", "a", "an",
+    "of", "to", "in", "on", "at", "xsex", "xnx", "freex", "milf", "teen", "chick", "bigdick",
+    "goth", "goddess", "redhead", "redheads", "asians", "inked", "cum", "cumshot", "facial",
+    "creampie", "doggy", "cowgirl", "missionary", "blowjob", "blowjobs", "deepthroat",
+    "interracial", "squirt", "orgy", "gangbang", "step", "sister", "daddy", "mom", "mother",
+    "wife", "slut", "whore", "babe", "babes", "girl", "girls", "new", "first", "second",
+}
+
+
+def clean_mined_name(raw):
+    """Trim a mined name: cut at the first obfuscation word, cap at three tokens."""
+    c = re.sub(r"[^A-Za-z0-9' ]+", " ", clean_text(raw or ""))
+    c = re.sub(r"\b\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b", " ", c)
+    c = re.sub(r"\b(?:19|20)\d{2}\b", " ", c)
+    toks = []
+    for w in c.split():
+        if w.isdigit() or w.lower() in MINE_STOP:
+            break
+        if len(w) < 2 or not re.match(r"^[A-Za-z]", w):
+            break
+        toks.append(w)
+        if len(toks) == 3:
+            break
+    if not toks:
+        return ""
+    if len(toks) == 1 and len(toks[0]) < 4:
+        return ""
+    return pretty_name(" ".join(toks).strip(" '"))
+
+
+def mine_title_performers(title):
+    """Performer names from the explicit shapes mirror titles use ("X vs. Dredd",
+    "Dredd - X, Y - OnlyFans", "X Gets Horsecocked", "X & Y")."""
+    t = clean_text(title or "")
+    t = re.sub(r"\s*[\[(].*?[\])]\s*", " ", t).strip()
+    out = []
+
+    def add_parts(s, split_re=r"\s*(?:&|,|\+|\band\b)\s*"):
+        parts = [p.strip() for p in re.split(split_re, s, flags=re.I) if p.strip()]
+        # "Haley Reed Marilyn and Johnson" -> Haley Reed + Marilyn Johnson
+        if len(parts) == 2 and len(name_tokens(parts[1])) == 1 and len(name_tokens(parts[0])) >= 3:
+            p0 = parts[0].rsplit(" ", 1)[0]
+            moved = parts[0].rsplit(" ", 1)[1] + " " + parts[1]
+            parts = [p0, moved]
+        for p in parts:
+            c = clean_mined_name(p)
+            if c:
+                out.append(c)
+
+    m = re.match(r"^(.+?)\s+vs\.?\s+(?:dredd|ded|fredd)\b", t, re.I)
+    if m:
+        add_parts(m.group(1))
+    m = re.match(r"^(?:dredd|dreddxxx|ded|fredd)\s*[-–:]\s*(.+?)\s*[-–:]\s*(?:only\s*fans?|onlyfans)\b", t, re.I)
+    if m:
+        add_parts(m.group(1))
+    m = re.match(r"^(?:only\s*fans?|onlyfans)\s*[-–:]\s*(.+?)\s*[-–:]\s*(?:dredd|ded|fredd|full)\b", t, re.I)
+    if m:
+        add_parts(m.group(1))
+    m = re.match(r"^only\s*fans?\s*[-–:]\s*(.+)$", t, re.I)
+    if m and len(name_tokens(m.group(1))) <= 6:
+        c = clean_mined_name(m.group(1).split(",")[0])
+        if c:
+            out.append(c)
+    m = re.match(r"^(.+?),\s*(?:dredd|ded|fredd)\b", t, re.I)
+    if m:
+        add_parts(m.group(1))
+    m = re.match(r"^([A-Za-z0-9' ]+?)\s+(?:gets?|takes?|took|shares?|oils?|fucks?|bangs?|banged|stretches?|stretched|gaped|live\s*stream|livestream)\b", t, re.I)
+    if m:
+        add_parts(m.group(1), r"\s*(?:&|\band\b)\s*")
+    m = re.match(r"^([A-Za-z][A-Za-z0-9'. ]+?)\s*&\s*(.+)$", t)
+    if m and re.search(r"\b(?:dredd|ded|fredd|onlyfans|bbc|share|shares|gets?|takes?|with|full|anal)\b", t, re.I):
+        add_parts(m.group(1))
+        c = clean_mined_name(m.group(2))
+        if c:
+            out.append(c)
+    m = re.match(r"^([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,2})\s+[-–]\s+", t)
+    if m:
+        add_parts(m.group(1))
+    m = re.match(r"^([A-Za-z0-9' ]+?)\s*&\s*([A-Za-z0-9' ]+?)\s*$", t)
+    if m:
+        add_parts(m.group(1))
+        add_parts(m.group(2))
+    m = re.match(r"^([A-Za-z0-9'. ]+),\s*([A-Za-z0-9'. ]+)$", t)
+    if m and len(name_tokens(t)) <= 6:
+        for g in m.groups():
+            c = clean_mined_name(g)
+            if c:
+                out.append(c)
+    seen, uniq = set(), []
+    for n in out:
+        k = " ".join(name_tokens(n))
+        if k and k not in seen:
+            seen.add(k)
+            uniq.append(n)
+    return uniq
+
+
 def title_performer_slugs(title, matcher):
     """Known multi-word performers named in a mirror scene title (mirrors omit the model list
     for most uploads, but the title still carries the star's name, sometimes typo'd)."""
@@ -1426,7 +1554,9 @@ def main():
         for m in f.get("models", []):
             if m and clean_text(m).lower() not in PERF_SKIP:
                 book.add_other(m)
-    title_matcher = list(book.entries)
+        for nm in mine_title_performers(f.get("title", "")):
+            book.add_mined(nm)
+    title_matcher = book.entries
 
     scenes = []
     seen_keys = set()
@@ -1455,6 +1585,16 @@ def main():
                 if e and e not in picked:
                     picked.append(e)
             for pslug in title_performer_slugs(f["title"], title_matcher):
+                e = next((x for x in book.entries if x["slug"] == pslug), None)
+                if e and e not in picked:
+                    picked.append(e)
+            for nm in mine_title_performers(f.get("title", "")):
+                e = book.add_mined(nm)
+                if e and e not in picked:
+                    picked.append(e)
+            page = (f.get("play") or {}).get("page") or f.get("url") or ""
+            slug_txt = page.rstrip("/").split("/")[-1].replace("-", " ").replace("_", " ")
+            for pslug in title_performer_slugs(slug_txt, title_matcher):
                 e = next((x for x in book.entries if x["slug"] == pslug), None)
                 if e and e not in picked:
                     picked.append(e)
