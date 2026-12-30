@@ -12,6 +12,7 @@ Plain static site, no build step:
   - `fullporner.com` — DREDD tag (full-length Dredd scenes, stable player iframes) + performer-name fallback search
   - `fpo.xxx/models/dredd/` — Dredd model page (655 videos, KVS `/embed/<id>/`) + performer-name fallback search
   - `bubblecum.to/models/dredd/` — Dredd model page (124 videos, KVS `/embed/<id>` resolved from the watch page)
+  - `viralxxxporn.com/models/dredd/` — Dredd model page (210 videos incl. newest official releases, KVS `/embed/<id>/`)
   - `porntrex.com` — Dredd model page (embed players)
   - No duplicates (exact title signature, or runtime within 20 s with ≥50% shared title words) and no compilations (best-of/collections/volumes dropped); every scene ≥ 20 min
 
