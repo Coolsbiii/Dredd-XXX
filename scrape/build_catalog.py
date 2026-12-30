@@ -35,6 +35,7 @@ MAX_PORNTRex_PAGES = 6
 MAX_FPO_PAGES = 40
 MAX_BUBBLECUM_PAGES = 10
 MAX_VIRAL_PAGES = 20
+MAX_WATCHPORN_PAGES = 40
 
 # Compilation reuploads (best-of, collections, volumes) never ship: every entry is one scene.
 COMPILATION_RE = re.compile(
@@ -43,7 +44,7 @@ COMPILATION_RE = re.compile(
     re.I,
 )
 # Mirror preference when the same scene exists on several sites.
-SOURCE_RANK = {"fullporner": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
+SOURCE_RANK = {"fullporner": 6, "watchporn": 5, "fpo": 4, "viral": 3, "bubblecum": 2, "porntrex": 1}
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -563,6 +564,53 @@ def fetch_viral_dredd():
     return out
 
 
+# --------------------------------------------------------------------------- watchporn.to
+
+def parse_watchporn_listing(body):
+    items = []
+    parts = re.split(r'<a class="wp-card__link" href="(https://watchporn\.to/video/(\d+)/[^"]+)" title="([^"]*)"', body)
+    for i in range(1, len(parts) - 3, 4):
+        url, vid, title = parts[i], parts[i + 1], parts[i + 2]
+        b = parts[i + 3][:4000]
+        m_dur = re.search(r'<span class="wp-dur">([^<]+)</span>', b)
+        m_thumb = re.search(r'<img class="thumb" src="([^"]+)"', b)
+        items.append({
+            "id": vid,
+            "url": url,
+            "title": clean_text(title),
+            "dur": parse_duration(m_dur.group(1) if m_dur else ""),
+            "thumb": m_thumb.group(1) if m_thumb else "",
+            "models": ["Dredd"],
+            "tag": "DREDD",
+        })
+    return items
+
+
+def fetch_watchporn_dredd():
+    out = []
+    seen = set()
+    for page in range(1, MAX_WATCHPORN_PAGES + 1):
+        url = "https://watchporn.to/models/dredd/" + (f"{page}/" if page > 1 else "")
+        body = http_get(url)
+        if not body:
+            break
+        items = parse_watchporn_listing(body)
+        new_ids = [it for it in items if it["id"] not in seen]
+        if not items or not new_ids:
+            break
+        for it in items:
+            seen.add(it["id"])
+        fresh = [it for it in new_ids if it["dur"] >= MIN_FULL_SEC]
+        for it in fresh:
+            it["source"] = "watchporn"
+            it["play"] = {"kind": "iframe", "url": f"https://watchporn.to/embed/{it['id']}/", "page": it["url"]}
+            out.append(it)
+        print(f"watchporn dredd page {page}: {len(items)} items ({len(fresh)} kept, total {len(out)})", flush=True)
+        report(f"watchporn dredd page {page}: {len(items)} items, {len(fresh)} kept")
+    print(f"watchporn dredd: {len(out)} full-length kept", flush=True)
+    return out
+
+
 # --------------------------------------------------------------------------- matching
 SIG_STOP = {
     "the", "a", "an", "and", "of", "to", "in", "on", "with", "her", "his", "he", "she", "it",
@@ -725,6 +773,30 @@ def fallback_fpo(o, existing_ids):
     return None
 
 
+def fallback_watchporn(o, existing_ids):
+    """Search watchporn.to by performer name + dredd for a full copy of an official scene."""
+    groups = performer_groups(o["title"])
+    if not groups:
+        return None
+    url = "https://watchporn.to/search/?q=" + urllib.parse.quote(o["title"] + " dredd")
+    body = http_get(url, timeout=25, tries=1)
+    if not body:
+        return None
+    for it in parse_watchporn_listing(body):
+        if it["id"] in existing_ids or it["dur"] < MIN_FULL_SEC:
+            continue
+        if "dredd" not in it["title"].lower():
+            continue
+        hay = " " + " ".join(slug_tokens(it["title"])) + " "
+        if not all(all((" " + w + " ") in hay for w in g) for g in groups):
+            continue
+        it["source"] = "watchporn"
+        it["play"] = {"kind": "iframe", "url": f"https://watchporn.to/embed/{it['id']}/", "page": it["url"]}
+        it["official"] = o
+        return it
+    return None
+
+
 def keyword_categories(title, official_cat_names):
     """Keyword categories for scenes that have no official taxonomy terms."""
     t = " " + title.lower() + " "
@@ -776,6 +848,11 @@ def main():
         free += fetch_viral_dredd()
     except Exception as e:
         print(f"  ! viral failed: {e}", flush=True)
+    print("== free: watchporn Dredd ==", flush=True)
+    try:
+        free += fetch_watchporn_dredd()
+    except Exception as e:
+        print(f"  ! watchporn failed: {e}", flush=True)
 
     # No compilations: drop best-ofs, collections and volumes.
     before = len(free)
@@ -807,6 +884,7 @@ def main():
             for o in todo:
                 futs[ex.submit(fallback_search, o, existing_ids)] = o
                 futs[ex.submit(fallback_fpo, o, existing_ids)] = o
+                futs[ex.submit(fallback_watchporn, o, existing_ids)] = o
             hit_links = set()
             for fut in concurrent.futures.as_completed(futs):
                 o = futs[fut]
