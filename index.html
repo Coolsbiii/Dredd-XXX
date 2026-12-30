@@ -18,8 +18,9 @@
       <img src="assets/logo.png" alt="Dredd XXX" class="age-logo">
       <h2>Members Entry</h2>
       <p>Enter the site password to continue.</p>
-      <form id="passForm" class="pass-form" autocomplete="off">
-        <input id="passInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password" autocomplete="current-password">
+      <form id="passForm" class="pass-form" autocomplete="off" novalidate>
+        <input id="passInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password"
+               autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" autocomplete="off">
         <div id="passError" class="pass-error" role="alert"></div>
         <button id="passSubmit" class="btn-orange" type="submit">Enter</button>
       </form>

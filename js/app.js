@@ -7,6 +7,11 @@
   var PASS_KEY = "dredd-pass-ok";
   var state = { data: null, scenes: [], bySlug: {} };
 
+  function normPass(v) {
+    // iOS keyboards/autofill can capitalise or add spaces: compare on a clean lowercase value.
+    return String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase();
+  }
+
   function passUnlocked() {
     try { return localStorage.getItem(PASS_KEY) === "1"; } catch (e) { return false; }
   }
@@ -307,8 +312,9 @@
         ? '<p class="lead">You\'re in — all ' + state.scenes.length + ' full-length scenes are unlocked.</p>' +
           '<a class="btn-orange" href="#/scenes/1">WATCH ALL ' + state.scenes.length + ' SCENES</a>' +
           '<button class="btn-orange" type="button" id="lockNow">LOCK THE SITE</button>'
-        : '<form id="loginForm" class="pass-form" autocomplete="off">' +
-          '<input id="loginInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password" autocomplete="current-password">' +
+        : '<form id="loginForm" class="pass-form" autocomplete="off" novalidate>' +
+          '<input id="loginInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password"' +
+          ' autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" autocomplete="off">' +
           '<div id="loginError" class="pass-error" role="alert"></div>' +
           '<button class="btn-orange" type="submit">UNLOCK</button></form>') +
       '</div>';
@@ -318,15 +324,23 @@
       if (b) b.addEventListener("click", function () { lockSite(); render(); });
     } else {
       var f = $("#loginForm");
-      if (f) f.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var inp = $("#loginInput"), err = $("#loginError");
-        if (inp && inp.value.trim() === SITE_PASSWORD) { unlockSite(); render(); }
-        else if (err) {
-          err.textContent = "Wrong password — try again.";
-          if (inp) { inp.value = ""; inp.focus(); }
-        }
-      });
+      if (f) {
+        var lin = $("#loginInput"), lerr = $("#loginError"), lbtn = f.querySelector("button[type=submit]");
+        var tryLogin = function (ev) {
+          if (ev) ev.preventDefault();
+          if (passUnlocked()) return;
+          if (lin && normPass(lin.value) === normPass(SITE_PASSWORD)) { unlockSite(); render(); }
+          else if (lerr) {
+            lerr.textContent = "Wrong password — try again.";
+            if (lin) { lin.value = ""; lin.focus(); }
+          }
+        };
+        f.addEventListener("submit", tryLogin);
+        if (lbtn) lbtn.addEventListener("click", tryLogin);
+        if (lin) lin.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter" || ev.keyCode === 13) tryLogin(ev);
+        });
+      }
     }
   }
 
@@ -402,29 +416,47 @@
   function initPassGate() {
     var gate = $("#passGate");
     if (!gate) return;
-    if (passUnlocked()) { gate.classList.add("hidden"); return; }
-    var form = $("#passForm"), input = $("#passInput"), err = $("#passError");
-    if (!form || !input) return;
-    form.addEventListener("submit", function (ev) {
-      ev.preventDefault();
-      if (input.value.trim() === SITE_PASSWORD) {
-        if (err) err.textContent = "";
-        unlockSite();
-        if (/^#\/login/.test(location.hash)) render();
-      } else {
-        if (err) err.textContent = "Wrong password — try again.";
-        input.value = "";
-        input.focus();
-      }
-    });
+    var form = $("#passForm"), input = $("#passInput"), err = $("#passError"), btn = $("#passSubmit");
+    // Always wire the gate: LOCK THE SITE re-shows it on a page that booted unlocked, and the
+    // handlers must already be there or ENTER does a native submit and the gate stays dead.
+    if (form && input) {
+      var tryUnlock = function (ev) {
+        if (ev) ev.preventDefault();
+        if (gate.classList.contains("hidden")) return;
+        if (normPass(input.value) === normPass(SITE_PASSWORD)) {
+          if (err) err.textContent = "";
+          unlockSite();
+          if (/^#\/login/.test(location.hash)) render();
+        } else {
+          if (err) err.textContent = "Wrong password — try again.";
+          input.value = "";
+          input.focus();
+        }
+      };
+      // Cover every way iOS can submit: button tap, keyboard Go/Enter, form submit.
+      form.addEventListener("submit", tryUnlock);
+      if (btn) btn.addEventListener("click", tryUnlock);
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.keyCode === 13) tryUnlock(ev);
+      });
+      var bringIntoView = function () {
+        if (btn) setTimeout(function () { try { btn.scrollIntoView({ block: "nearest" }); } catch (e) {} }, 320);
+      };
+      input.addEventListener("focus", bringIntoView);
+      input.addEventListener("input", bringIntoView);
+    }
+    if (passUnlocked()) gate.classList.add("hidden");
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  function boot() {
     initPassGate();
     initAgeGate();
     window.addEventListener("hashchange", route);
     load().catch(function (e) {
       $("#app").innerHTML = '<div class="loading">Could not load the catalogue: ' + esc(e.message) + '</div>';
     });
-  });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();
