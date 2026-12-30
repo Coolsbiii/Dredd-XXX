@@ -35,6 +35,26 @@ button{font-family:inherit;cursor:pointer}
 .pass-error{min-height:18px;color:#F63000;font-family:Roboto,Arial,sans-serif;font-size:14px;text-align:center}
 .pass-form .btn-orange{display:inline-block;font-size:26px;padding:14px 26px}
 
+/* performers directory + search */
+.perf-search-wrap{max-width:760px;margin:0 auto 10px;padding:0 16px}
+.perf-search{width:100%;height:48px;border:1px solid #000;border-radius:0;background:#fff;font-family:Roboto,Arial,sans-serif;font-size:18px;padding:0 14px;color:#000;-webkit-appearance:none;appearance:none}
+.perf-count{text-align:center;font-family:"Roboto Condensed",sans-serif;font-size:15px;color:#555;margin:0 0 14px;padding:0 16px}
+.perf-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:0 16px 26px;max-width:900px;margin:0 auto}
+.perf-card{display:block;border:1px solid #e5e5e5;background:#fff}
+.perf-card .pic{position:relative;padding-bottom:120%;background:#111;overflow:hidden}
+.perf-card .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.perf-card .pic .initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:Anton,sans-serif;font-size:64px;color:#fff;background:#111}
+.perf-card .nm{font-family:"Roboto Condensed",sans-serif;font-weight:700;font-size:16px;line-height:1.2;text-transform:uppercase;color:#000;padding:8px 10px 0}
+.perf-card .ct{font-family:"Roboto Condensed",sans-serif;font-size:13px;color:#F63000;padding:2px 10px 10px}
+.perf-empty{text-align:center;font-family:"Roboto Condensed",sans-serif;font-size:16px;color:#333;padding:18px 16px 26px}
+.perf-scenes{padding:0 0 26px}
+@media (max-width:900px){
+  .page-head,.section-bar{scroll-margin-top:230px}
+}
+@media (min-width:700px){
+  .perf-grid{grid-template-columns:repeat(4,1fr)}
+}
+
 /* buttons */
 .btn-orange{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;border:1px solid #fff;border-radius:0;font-family:Anton,sans-serif;font-weight:400;font-size:40px;line-height:1;text-transform:uppercase;padding:25px 30px;text-align:center}
 .btn-orange:hover{filter:brightness(1.08)}

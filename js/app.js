@@ -59,6 +59,9 @@
     var who = (s.pornstars || []).map(function (p) { return p.name; }).join(", ");
     return "Full-length Dredd scene" + (who ? " with " + who : "") + " — " + fmtDur(s.dur) + ", complete and uncut.";
   }
+  function sceneCount(n) {
+    return n + (n === 1 ? " scene" : " scenes");
+  }
 
   /* ------------------------------------------------------------------ data */
 
@@ -191,11 +194,11 @@
     // featured pornstars
     var stars = (d.pornstars || []).slice(0, 14);
     if (stars.length) {
-      html += sectionBar("Featured Pornstars", "#/scenes/1") +
+      html += sectionBar("Featured Pornstars", "#/performers") +
         '<div class="porn-row">' + stars.map(function (p) {
           return '<a class="porn-tile" href="#/pornstar/' + encodeURIComponent(p.slug) + '">' +
             '<div class="pic">' + (p.thumb ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '" onerror="this.style.display=\'none\'">' : '') + '</div>' +
-            '<div class="nm">' + esc(p.name) + '</div><div class="ct">' + p.count + ' scenes</div></a>';
+            '<div class="nm">' + esc(p.name) + '</div><div class="ct">' + sceneCount(p.count) + '</div></a>';
         }).join("") + '</div>';
     }
 
@@ -303,6 +306,85 @@
     $("#app").innerHTML = html;
   }
 
+  function viewPerformers() {
+    var all = (state.data.pornstars || []).slice().sort(function (a, b) {
+      return String(a.name || "").localeCompare(String(b.name || ""), "en", { sensitivity: "base" });
+    });
+    var html = '<div class="page-head"><h1>Dredd XXX Pornstars</h1>' +
+      '<div class="sub">' + all.length + ' performers — search or tap one for every full-length scene</div></div>' +
+      '<div class="perf-search-wrap">' +
+      '<input id="perfSearch" class="perf-search" type="search" placeholder="Search performer or scene…" aria-label="Search performers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">' +
+      '</div><div id="perfCount" class="perf-count"></div>' +
+      '<div id="perfGrid" class="perf-grid"></div>' +
+      '<div id="perfSceneHead"></div><div id="perfScenes" class="perf-scenes"></div>';
+    $("#app").innerHTML = html;
+    var grid = $("#perfGrid"), count = $("#perfCount"), input = $("#perfSearch");
+    var sceneHead = $("#perfSceneHead"), sceneBox = $("#perfScenes");
+    var shown = all;
+
+    function tile(p) {
+      var pic = p.thumb
+        ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '" onerror="this.style.display=\'none\'">'
+        : '<span class="initial">' + esc(String(p.name || "?").charAt(0).toUpperCase()) + '</span>';
+      return '<a class="perf-card" href="#/pornstar/' + encodeURIComponent(p.slug) + '/1">' +
+        '<div class="pic">' + pic + '</div>' +
+        '<div class="nm">' + esc(p.name) + '</div><div class="ct">' + sceneCount(p.count) + '</div></a>';
+    }
+
+    function norm(s) {
+      return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    }
+
+    function draw(raw) {
+      var q = norm(raw);
+      shown = all.filter(function (p) {
+        if (!q) return true;
+        return norm(p.name).indexOf(q) >= 0 || norm(p.slug).replace(/ /g, "-").indexOf(q.replace(/ /g, "-")) >= 0;
+      });
+      count.textContent = !q ? all.length + " performers"
+        : shown.length ? shown.length + " performer" + (shown.length === 1 ? "" : "s") + " matching “" + raw.trim() + "”"
+        : "No performer found for “" + raw.trim() + "”";
+      grid.innerHTML = shown.length
+        ? shown.map(tile).join("")
+        : '<div class="perf-empty" style="grid-column:1/-1">No performer matches that name — try fewer letters or the scene search below.</div>';
+
+      // Scene results appear once the query is meaningful (2+ chars): title or performer match.
+      var hits = [];
+      if (q.length >= 2) {
+        var qs = q.replace(/ /g, "-");
+        hits = state.scenes.filter(function (s) {
+          if (norm(s.title).indexOf(q) >= 0) return true;
+          return (s.pornstars || []).some(function (p) {
+            return norm(p.name).indexOf(q) >= 0 || String(p.slug || "").indexOf(qs) >= 0;
+          });
+        });
+        sceneHead.style.display = "";
+        sceneBox.style.display = "";
+        sceneHead.innerHTML = sectionBar(hits.length + " " + (hits.length === 1 ? "scene" : "scenes") + " matching “" + raw.trim() + "”", "#/scenes/1");
+        sceneBox.innerHTML = hits.length
+          ? '<div class="listing">' + hits.slice(0, 12).map(cardHTML).join("") + '</div>' +
+            (hits.length > 12 ? '<div class="perf-empty">+ ' + (hits.length - 12) + ' more — narrow the search or tap a performer above.</div>' : '')
+          : '<div class="perf-empty">No scenes match “' + esc(raw.trim()) + '”.</div>';
+      } else {
+        sceneHead.innerHTML = "";
+        sceneBox.innerHTML = "";
+        sceneHead.style.display = "none";
+        sceneBox.style.display = "none";
+      }
+    }
+
+    draw("");
+    if (input) {
+      input.addEventListener("input", function () { draw(input.value); });
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.keyCode === 13) {
+          ev.preventDefault();
+          if (shown.length) location.hash = "#/pornstar/" + encodeURIComponent(shown[0].slug) + "/1";
+        }
+      });
+    }
+  }
+
   function viewLogin() {
     var open = passUnlocked();
     var html = '<div class="page-head"><h1>Login</h1>' +
@@ -374,13 +456,13 @@
     if (route === "category") {
       var cl = state.scenes.filter(function (s) { return (s.categories || []).some(function (c) { return c.slug === arg; }); });
       var cname = (state.data.categories.find(function (c) { return c.slug === arg; }) || {}).name || arg.replace(/-/g, " ");
-      archiveView("Scene Category: " + cname, cl.length + " full-length scenes", cl, page, "#/category/" + encodeURIComponent(arg) + "/");
+      archiveView("Scene Category: " + cname, cl.length + " full-length " + (cl.length === 1 ? "scene" : "scenes"), cl, page, "#/category/" + encodeURIComponent(arg) + "/");
       return;
     }
     if (route === "pornstar") {
       var plist = state.scenes.filter(function (s) { return (s.pornstars || []).some(function (p) { return p.slug === arg; }); });
       var pname = (state.data.pornstars.find(function (p) { return p.slug === arg; }) || {}).name || arg.replace(/-/g, " ");
-      archiveView("Pornstar: " + pname, plist.length + " full-length scenes", plist, page, "#/pornstar/" + encodeURIComponent(arg) + "/");
+      archiveView("Pornstar: " + pname, plist.length + " full-length " + (plist.length === 1 ? "scene" : "scenes"), plist, page, "#/pornstar/" + encodeURIComponent(arg) + "/");
       return;
     }
     if (route === "scenes") {
@@ -389,6 +471,7 @@
       return;
     }
     if (route === "join") { viewJoin(); return; }
+    if (route === "performers") { viewPerformers(); return; }
     if (route === "login") { viewLogin(); return; }
     if (route === "official") { viewOfficialCatalogue(); return; }
     viewHome();
