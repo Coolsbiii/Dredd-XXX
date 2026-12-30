@@ -306,6 +306,22 @@
     $("#app").innerHTML = html;
   }
 
+  function normQuery(s) {
+    return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+
+  function searchScenes(raw) {
+    var q = normQuery(raw);
+    if (q.length < 2) return [];
+    var qs = q.replace(/ /g, "-");
+    return state.scenes.filter(function (s) {
+      if (normQuery(s.title).indexOf(q) >= 0) return true;
+      return (s.pornstars || []).some(function (p) {
+        return normQuery(p.name).indexOf(q) >= 0 || String(p.slug || "").indexOf(qs) >= 0;
+      });
+    });
+  }
+
   function viewPerformers() {
     var all = (state.data.pornstars || []).slice().sort(function (a, b) {
       return String(a.name || "").localeCompare(String(b.name || ""), "en", { sensitivity: "base" });
@@ -351,16 +367,11 @@
       // Scene results appear once the query is meaningful (2+ chars): title or performer match.
       var hits = [];
       if (q.length >= 2) {
-        var qs = q.replace(/ /g, "-");
-        hits = state.scenes.filter(function (s) {
-          if (norm(s.title).indexOf(q) >= 0) return true;
-          return (s.pornstars || []).some(function (p) {
-            return norm(p.name).indexOf(q) >= 0 || String(p.slug || "").indexOf(qs) >= 0;
-          });
-        });
+        hits = searchScenes(raw);
         sceneHead.style.display = "";
         sceneBox.style.display = "";
-        sceneHead.innerHTML = sectionBar(hits.length + " " + (hits.length === 1 ? "scene" : "scenes") + " matching “" + raw.trim() + "”", "#/scenes/1");
+        sceneHead.innerHTML = sectionBar(hits.length + " " + (hits.length === 1 ? "scene" : "scenes") + " matching “" + raw.trim() + "”",
+          hits.length ? "#/search/" + encodeURIComponent(raw.trim()) + "/1" : "#/scenes/1");
         sceneBox.innerHTML = hits.length
           ? '<div class="listing">' + hits.slice(0, 12).map(cardHTML).join("") + '</div>' +
             (hits.length > 12 ? '<div class="perf-empty">+ ' + (hits.length - 12) + ' more — narrow the search or tap a performer above.</div>' : '')
@@ -472,6 +483,13 @@
     }
     if (route === "join") { viewJoin(); return; }
     if (route === "performers") { viewPerformers(); return; }
+    if (route === "search") {
+      var hits = searchScenes(arg);
+      archiveView("Search: " + arg,
+        hits.length + " full-length " + (hits.length === 1 ? "scene" : "scenes") + " matching “" + arg + "”",
+        hits, page, "#/search/" + encodeURIComponent(arg) + "/");
+      return;
+    }
     if (route === "login") { viewLogin(); return; }
     if (route === "official") { viewOfficialCatalogue(); return; }
     viewHome();
