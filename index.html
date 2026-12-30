@@ -12,6 +12,20 @@
 </head>
 <body>
 
+  <!-- Site password gate -->
+  <div id="passGate" class="age-gate pass-gate">
+    <div class="age-card">
+      <img src="assets/logo.png" alt="Dredd XXX" class="age-logo">
+      <h2>Members Entry</h2>
+      <p>Enter the site password to continue.</p>
+      <form id="passForm" class="pass-form" autocomplete="off">
+        <input id="passInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password" autocomplete="current-password">
+        <div id="passError" class="pass-error" role="alert"></div>
+        <button id="passSubmit" class="btn-orange" type="submit">Enter</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Age gate (official site opens on this) -->
   <div id="ageGate" class="age-gate">
     <div class="age-card">
@@ -33,7 +47,7 @@
     <nav class="site-nav">
       <a href="#/">Home</a>
       <a href="#/categories">Categories</a>
-      <a href="#/join">Login</a>
+      <a href="#/login">Login</a>
       <a href="#/join" class="join-btn">JOIN NOW</a>
     </nav>
   </header>
@@ -50,7 +64,7 @@
           <li><a href="#/" class="active">Home</a></li>
           <li><a href="#/categories">Categories</a></li>
           <li><a href="#/join">Join Now</a></li>
-          <li><a href="#/scenes">Members</a></li>
+          <li><a href="#/login">Members</a></li>
           <li><a href="#/official">Support</a></li>
         </ul>
       </div>

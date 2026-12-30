@@ -3,7 +3,26 @@
   "use strict";
 
   var PAGE_SIZE = 12;
+  var SITE_PASSWORD = "cheeks6767";
+  var PASS_KEY = "dredd-pass-ok";
   var state = { data: null, scenes: [], bySlug: {} };
+
+  function passUnlocked() {
+    try { return localStorage.getItem(PASS_KEY) === "1"; } catch (e) { return false; }
+  }
+  function unlockSite() {
+    try { localStorage.setItem(PASS_KEY, "1"); } catch (e) {}
+    var g = $("#passGate");
+    if (g) g.classList.add("hidden");
+  }
+  function lockSite() {
+    try { localStorage.removeItem(PASS_KEY); } catch (e) {}
+    var g = $("#passGate");
+    if (!g) return;
+    g.classList.remove("hidden");
+    var inp = $("#passInput");
+    if (inp) { inp.value = ""; inp.focus(); }
+  }
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function esc(s) {
@@ -279,6 +298,38 @@
     $("#app").innerHTML = html;
   }
 
+  function viewLogin() {
+    var open = passUnlocked();
+    var html = '<div class="page-head"><h1>Login</h1>' +
+      '<div class="sub">' + (open ? 'The site is unlocked on this device.' : 'Enter the site password to unlock every scene.') + '</div></div>' +
+      '<div class="join-wrap">' +
+      (open
+        ? '<p class="lead">You\'re in — all ' + state.scenes.length + ' full-length scenes are unlocked.</p>' +
+          '<a class="btn-orange" href="#/scenes/1">WATCH ALL ' + state.scenes.length + ' SCENES</a>' +
+          '<button class="btn-orange" type="button" id="lockNow">LOCK THE SITE</button>'
+        : '<form id="loginForm" class="pass-form" autocomplete="off">' +
+          '<input id="loginInput" class="pass-input" type="password" placeholder="Password" aria-label="Site password" autocomplete="current-password">' +
+          '<div id="loginError" class="pass-error" role="alert"></div>' +
+          '<button class="btn-orange" type="submit">UNLOCK</button></form>') +
+      '</div>';
+    $("#app").innerHTML = html;
+    if (open) {
+      var b = $("#lockNow");
+      if (b) b.addEventListener("click", function () { lockSite(); render(); });
+    } else {
+      var f = $("#loginForm");
+      if (f) f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var inp = $("#loginInput"), err = $("#loginError");
+        if (inp && inp.value.trim() === SITE_PASSWORD) { unlockSite(); render(); }
+        else if (err) {
+          err.textContent = "Wrong password — try again.";
+          if (inp) { inp.value = ""; inp.focus(); }
+        }
+      });
+    }
+  }
+
   function viewOfficialCatalogue() {
     var d = state.data;
     var list = d.unmatchedOfficial || [];
@@ -324,6 +375,7 @@
       return;
     }
     if (route === "join") { viewJoin(); return; }
+    if (route === "login") { viewLogin(); return; }
     if (route === "official") { viewOfficialCatalogue(); return; }
     viewHome();
   }
@@ -347,7 +399,28 @@
     });
   }
 
+  function initPassGate() {
+    var gate = $("#passGate");
+    if (!gate) return;
+    if (passUnlocked()) { gate.classList.add("hidden"); return; }
+    var form = $("#passForm"), input = $("#passInput"), err = $("#passError");
+    if (!form || !input) return;
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (input.value.trim() === SITE_PASSWORD) {
+        if (err) err.textContent = "";
+        unlockSite();
+        if (/^#\/login/.test(location.hash)) render();
+      } else {
+        if (err) err.textContent = "Wrong password — try again.";
+        input.value = "";
+        input.focus();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    initPassGate();
     initAgeGate();
     window.addEventListener("hashchange", route);
     load().catch(function (e) {
