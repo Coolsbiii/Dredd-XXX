@@ -976,8 +976,19 @@ def pretty_name(name):
     for w in name.split(" "):
         if len(w) > 1 and w == w.lower() and w not in small:
             w = w[:1].upper() + w[1:]
+        elif w and w[0].islower() and w not in small:
+            w = w[:1].upper() + w[1:]
         out.append(w)
     return " ".join(out)
+
+
+# FullPorner's model line mixes tags in with names; these are never a performer.
+MODEL_JUNK = {
+    "curvy", "madness", "can't", "cant", "gonzo", "sharing", "eager", "indian", "mammaries",
+    "stacked", "thick", "tunnel", "king", "janson", "big", "ass", "tits", "pov", "onlyfans",
+    "step", "bbc", "anal", "teen", "milf", "petite", "busty", "ebony", "latina", "blonde",
+    "brunette", "amateur", "homemade", "reality", "public", "outdoor", "leaked", "exclusive",
+}
 
 
 class PerformerBook:
@@ -1588,10 +1599,15 @@ def main():
         if f.get("official"):
             continue
         for m in f.get("models", []):
-            if m and clean_text(m).lower() not in PERF_SKIP:
+            if m and clean_text(m).lower() not in PERF_SKIP and clean_text(m).lower() not in MODEL_JUNK:
                 book.add_other(m)
+    # Titles second: canonical names from the mirrors' model lists win over mined spellings.
+    for f in free:
+        if f.get("official"):
+            continue
         for nm in mine_title_performers(f.get("title", "")):
-            book.add_mined(nm)
+            if nm.lower() not in MODEL_JUNK:
+                book.add_mined(nm)
     title_matcher = book.entries
 
     scenes = []
@@ -1615,7 +1631,7 @@ def main():
                 cats.append({"name": info["name"], "slug": info["slug"]})
             picked = []
             for m in f.get("models", []):
-                if not m or clean_text(m).lower() in PERF_SKIP:
+                if not m or clean_text(m).lower() in PERF_SKIP or clean_text(m).lower() in MODEL_JUNK:
                     continue
                 e = book.add_other(m)
                 if e and e not in picked:
