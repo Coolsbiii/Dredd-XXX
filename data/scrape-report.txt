@@ -14,7 +14,7 @@ fullporner dredd page 11: 24 items, 24 new
 fullporner dredd page 12: 24 items, 24 new
 fullporner dredd page 13: 18 items, 18 new
 fullporner dredd page 14: 0 items, 0 new
-porntrex dredd page 1: 24 items, 23 kept
+porntrex dredd page 1: 31 items, 30 kept
 fpo dredd page 1: 20 items, 18 kept
 fpo dredd page 2: 20 items, 20 kept
 fpo dredd page 3: 20 items, 20 kept
@@ -101,10 +101,10 @@ trahkino dredd page 3: 36 items, 36 new
 trahkino dredd page 4: 36 items, 36 new
 curated extras: 2
 compilations dropped: 3
-duplicates removed: 247 (1859 -> 1612)
+duplicates removed: 251 (1866 -> 1615)
 matched official scenes: 172/172
 fallback search: 0
 fallback found: 0
-duplicate sweep: 121 (1612 -> 1491)
-stats: {"officialTotal": 172, "officialMatched": 168, "scenes": 1491, "categories": 44, "pornstars": 468, "duplicatesRemoved": 368, "compilationsDropped": 3}
+duplicate sweep: 121 (1615 -> 1494)
+stats: {"officialTotal": 172, "officialMatched": 168, "scenes": 1494, "categories": 44, "pornstars": 469, "duplicatesRemoved": 372, "compilationsDropped": 3}
 unmatched official: 
